@@ -20,6 +20,10 @@ paths:
   practice_video_root: ''
   output_root: ''
 markers:
+  # serial sends one code byte per event to the port below instead of WAV pulses.
+  # backend: serial
+  # serial:
+  #   port: COM3
   wav:
     # One-based stereo output: 1 = left, 2 = right.
     output_channel: 2

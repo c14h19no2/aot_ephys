@@ -120,6 +120,10 @@ function videoTrial(obj,trialNr,movieName,preparedContext)
     end
     % This flip removes the final movie frame; its timestamp defines offset.
     offsetFlip = obj.fixationFlip(context,"post_fixation",1,plannedVideoOffset,"off");
+    if ~isempty(offsetMarker)
+        % A serial backend writes the offset byte now; WAV was scheduled.
+        obj.Triggers.release(offsetMarker.event_id,offsetFlip.stimulus_onset_getsecs);
+    end
     if ~isBlank
         event = obj.Log.event(context,"video_offset","post_fixation", ...
             offsetFlip.stimulus_onset_getsecs,offsetFlip);

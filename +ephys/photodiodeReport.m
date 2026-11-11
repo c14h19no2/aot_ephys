@@ -6,13 +6,23 @@ function report=photodiodeReport(photodiode,trigger,sampleRate,markers,config,op
 % markers.wav, display). options is a struct whose fields are all optional:
 % Invert, PhotodiodeThreshold, TriggerThreshold, Window (pairing window in
 % seconds, default 0.1), MinOnS (shortest movie-length flash, default half the
-% movie), AlignTolerance (default 0.1) and RefreshIntervalS.
+% movie), AlignTolerance (default 0.1), RefreshIntervalS, TriggerSource and
+% TriggerCodes. TriggerSource says which output the trigger channel recorded:
+% "wav" pairs it with the logged WAV audio starts, "serial" with the logged
+% serial byte writes (default: "serial" for a run with markers.backend
+% serial, otherwise "wav"; a "both" run recorded either one). TriggerCodes
+% true means trigger holds the code on digital trigger lines at each sample
+% (e.g. a masked BioSemi Status channel): pulses start where a nonzero code
+% appears, and each code is checked against the logged serial code.
 % For every movie onset, delta_s = trigger edge - photodiode edge: positive
 % when the trigger follows the light. picture_after_flip_s is the software
-% audio/visual offset minus delta_s: how long after the logged Flip time the
-% light appeared, if the recorded pulse starts at the audio-start estimate.
+% trigger/visual offset minus delta_s: how long after the logged Flip time
+% the light appeared, if the recorded pulse starts at the logged trigger time.
 % Nothing is simulated: unpaired onsets keep NaN and are listed as issues.
 if nargin<6||isempty(options), options=struct(); end
+source=triggerSource(options,config);
+serial=source=="serial";
+fromCodes=logical(option(options,'TriggerCodes',false));
 videoDuration=config.protocol.video_duration_s;
 limit=config.markers.wav.max_sync_error_s;
 ifi=option(options,'RefreshIntervalS',NaN);
@@ -25,22 +35,33 @@ assert(numel(photodiode)==numel(trigger),'ephys:RecordingChannels', ...
     'The photodiode and trigger channels must have the same number of samples.');
 edges=ephys.photodiodeEdges(photodiode,sampleRate, ...
     option(options,'PhotodiodeThreshold',NaN),option(options,'Invert',false));
-[pulses,triggerThreshold]=ephys.triggerPulses(trigger,sampleRate, ...
-    option(options,'TriggerThreshold',NaN));
+if fromCodes
+    pulses=ephys.statusPulses(trigger,sampleRate); triggerThreshold=NaN;
+else
+    [pulses,triggerThreshold]=ephys.triggerPulses(trigger,sampleRate, ...
+        option(options,'TriggerThreshold',NaN));
+end
 m=markerRows(markers);
 issues=strings(0,1);
 
-% Logged pulses: emitted waveforms with a software audio-start estimate.
+% Logged pulses: emitted waveforms with a software audio-start estimate, or
+% serial bytes with their write time.
 emitted=false(numel(m),1);
 for k=1:numel(m)
-    emitted(k)=any(string(m(k).status)==["complete","failed"])&& ...
-        isfinite(m(k).audio_start_getsecs)&& ...
-        strlength(string(m(k).cancellation_status))==0;
+    if serial
+        emitted(k)=string(m(k).serial_status)=="complete"&&isfinite(m(k).serial_write_getsecs);
+    else
+        emitted(k)=any(string(m(k).status)==["complete","failed"])&& ...
+            isfinite(m(k).audio_start_getsecs)&& ...
+            strlength(string(m(k).cancellation_status))==0;
+    end
 end
 m=m(emitted);
-[~,order]=sort([m.audio_start_getsecs]);
+timeField='audio_start_getsecs';
+if serial, timeField='serial_write_getsecs'; end
+logged=reshape([m.(timeField)],[],1);
+[logged,order]=sort(logged);
 m=m(order);
-logged=[m.audio_start_getsecs]';
 alignment=ephys.alignRecordedPulses([pulses.time_s]',logged, ...
     option(options,'AlignTolerance',.1));
 triggerTime=nan(numel(m),1);
@@ -60,17 +81,25 @@ if alignment.extra_count>0
 end
 
 % Waveform recognition: polarity and amplitude class of each matched pulse.
+% WAV pulses have two amplitudes and both polarities; serial-driven TTL
+% pulses are all alike, so only their polarity (positive) is checked, and
+% recorded codes are compared with the logged serial codes.
 [pulseClass,classResolved]=amplitudeClasses([pulses.amplitude]');
+if serial||fromCodes, classResolved=false; end
 waveformCheck=repmat("unmatched",numel(m),1);
 for k=1:numel(m)
     index=alignment.recorded_index(k);
     if ~isfinite(index), continue; end
     key=string(m(k).trigger_key);
     expectedPolarity=1; expectedClass="high";
-    if any(key==["run_end","video_offset"]), expectedPolarity=-1; end
+    if ~serial&&any(key==["run_end","video_offset"]), expectedPolarity=-1; end
     if any(key==["run_start","run_end"]), expectedClass="low"; end
     if pulses(index).polarity~=expectedPolarity
         waveformCheck(k)="polarity";
+    elseif fromCodes&&isfinite(m(k).serial_code)&&pulses(index).code~=m(k).serial_code
+        waveformCheck(k)="code";
+    elseif serial||fromCodes
+        waveformCheck(k)="ok";
     elseif ~classResolved
         waveformCheck(k)="unresolved";
     elseif pulseClass(index)~=expectedClass
@@ -83,10 +112,19 @@ mismatched=sum(waveformCheck=="polarity"|waveformCheck=="amplitude");
 if mismatched>0
     issues(end+1)=sprintf('%d pulse(s) have an unexpected polarity or amplitude class.',mismatched);
 end
-expectedWidth=median([m.pulse_width_s],'omitnan');
-if ~isfinite(expectedWidth), expectedWidth=100/48000; end
+codeMismatches=sum(waveformCheck=="code");
+if codeMismatches>0
+    issues(end+1)=sprintf('%d recorded code(s) differ from the logged serial code.',codeMismatches);
+end
+expectedWidth=NaN;
+if ~serial
+    expectedWidth=median([m.pulse_width_s],'omitnan');
+    if ~isfinite(expectedWidth), expectedWidth=100/48000; end
+end
 widthMedian=median([pulses.width_s]);
-if ~isempty(pulses)&&(widthMedian<.5*expectedWidth||widthMedian>1.5*expectedWidth)
+% A serial box sets its own pulse width, so only WAV pulses have an expected one.
+if ~isempty(pulses)&&isfinite(expectedWidth)&& ...
+        (widthMedian<.5*expectedWidth||widthMedian>1.5*expectedWidth)
     issues(end+1)=sprintf('Recorded pulse width %.2f ms differs from the %.2f ms waveform.', ...
         1000*widthMedian,1000*expectedWidth);
 end
@@ -114,6 +152,7 @@ for n=1:numel(onsetMarkers)
     row.video_file=string(m(k).video_file); row.condition=string(m(k).condition);
     row.logged_s=logged(k); row.trigger_s=triggerTime(k);
     row.software_delta_s=m(k).audio_visual_delta_s;
+    if serial, row.software_delta_s=m(k).serial_write_getsecs-m(k).associated_flip_getsecs; end
     row.waveform_check=waveformCheck(k);
     if ~isfinite(triggerTime(k))
         row.status="no_trigger";
@@ -257,7 +296,9 @@ report=struct('status',status,'issues',issues, ...
         'movie_flash_count',numel(flashes),'short_flash_count',numel(shortFlashes), ...
         'min_movie_flash_s',minOn,'lit_duration_median_s',median(durations), ...
         'suspected_inverted',suspectedInverted), ...
-    'trigger',struct('threshold',triggerThreshold,'pulse_count',numel(pulses), ...
+    'trigger',struct('source',source,'from_codes',fromCodes, ...
+        'code_mismatch_count',codeMismatches, ...
+        'threshold',triggerThreshold,'pulse_count',numel(pulses), ...
         'positive_count',sum([pulses.polarity]>0),'negative_count',sum([pulses.polarity]<0), ...
         'low_class_count',sum(pulseClass=="low"),'high_class_count',sum(pulseClass=="high"), ...
         'class_resolved',classResolved,'width_median_s',widthMedian, ...
@@ -276,6 +317,23 @@ end
 function value=option(options,name,default)
 value=default;
 if isfield(options,name)&&~isempty(options.(name)), value=options.(name); end
+end
+
+function source=triggerSource(options,config)
+% Which logged times the recorded trigger is paired with.
+backend="";
+if isfield(config,'markers')&&isfield(config.markers,'backend')
+    backend=string(config.markers.backend);
+end
+source=string(option(options,'TriggerSource',"auto"));
+if source=="auto"
+    source="wav";
+    if backend=="serial", source="serial"; end
+end
+assert(any(source==["wav","serial"]),'ephys:TriggerSource', ...
+    'TriggerSource must be "auto", "wav" or "serial".');
+assert(~(source=="serial"&&backend=="wav")&&~(source=="wav"&&backend=="serial"), ...
+    'ephys:TriggerSource','This run (markers.backend %s) logged no %s triggers.',backend,source);
 end
 
 function rows=markerRows(markers)

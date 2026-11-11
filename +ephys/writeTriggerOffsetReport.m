@@ -54,7 +54,7 @@ else
     else
         xlabel(ax,'Time from first observed visual onset (s)');
     end
-    ylabel(ax,'Audio start - visual Flip (ms)');
+    ylabel(ax,'Trigger start - visual Flip (ms)');
     legend(ax,'Location','southoutside','NumColumns',3,'Box','off', ...
         'TextColor',[.1 .1 .1],'Interpreter','none');
 end
@@ -88,7 +88,7 @@ else
         'DisplayName',sprintf('+/- %.3g ms reference',limitMs));
     xline(ax,-limitMs,'--','Color',[.35 .45 .35],'HandleVisibility','off');
     xlim(ax,[edges(1) edges(end)]);
-    xlabel(ax,'Audio start - visual Flip (ms)');
+    xlabel(ax,'Trigger start - visual Flip (ms)');
     ylabel(ax,'Stimulus-onset count');
     legend(ax,'Location','southoutside','NumColumns',3,'Box','off', ...
         'TextColor',[.1 .1 .1],'Interpreter','none');
@@ -128,7 +128,7 @@ annotation(fig,'textbox',[.09 .81 .88 .06],'String',statsLine, ...
     'Interpreter','none','FontSize',11,'Color',[.1 .1 .1],'EdgeColor','none');
 footer={sprintf('Run status: %s | %d total events; %d excluded; %d plotted failed events | Page %d/2', ...
     string(status),s.total_marker_count,s.excluded_marker_count,s.failed_marker_count,page), ...
-    'Positive offset: reported audio starts after reported visual onset. Observed estimates only.', ...
+    'Positive offset: reported trigger start (audio start or serial write) after reported visual onset. Observed estimates only.', ...
     'No independent electrical or optical timing measurement. Dummy, cancelled and unconfirmed pairs are excluded.'};
 annotation(fig,'textbox',[.09 .025 .88 .10],'String',footer, ...
     'Interpreter','none','FontSize',10,'Color',[.1 .1 .1],'EdgeColor','none');

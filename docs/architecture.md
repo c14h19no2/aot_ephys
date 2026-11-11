@@ -15,7 +15,7 @@ loads/validates configuration, constructs `ephys.Session`, then calls
 | `reconstructRecords`, `reconstructTimeline` | Derive observed intervals and quality states from saved observations |
 | `prepare_aot_ephys_native_media`, `tools/prepare_native_media.py` | Offline conversion and frame/content verification |
 | `verify_aot_ephys_media`, `verifyNativeMedia` | Offline SHA-256 check of originals and copies against their maps (copies only when no original folder is set); runs do not hash videos or need the originals |
-| `analyze_aot_ephys_photodiode`, `photodiodeReport`, `photodiodeEdges`, `triggerPulses`, `alignRecordedPulses` | Offline pairing of a recorded trigger channel with a photodiode channel: measured trigger-to-light offsets per movie onset, never software estimates |
+| `analyze_aot_ephys_photodiode`, `photodiodeReport`, `photodiodeEdges`, `triggerPulses`, `statusPulses`, `alignRecordedPulses`, `readBdf` | Offline pairing of a recorded trigger channel with a photodiode channel: measured trigger-to-light offsets per movie onset, never software estimates |
 
 ## Timing contracts
 

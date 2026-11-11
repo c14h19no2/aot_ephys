@@ -1,5 +1,39 @@
 # Changes
 
+## 2026-11-11 — Serial (COM port) trigger backend
+
+- `markers.backend: serial` sends one code byte per event to
+  `markers.serial.port` (for example `COM3`, a BioSemi USB trigger
+  interface) through IOPort, with the bytes in `markers.serial.codes` (run
+  start 1, run end 2, video onset 3, blank onset 4, video offset 5, blank
+  offset 6, fixation onset 7 by default). A marked event is armed when
+  planned; after the event's `Screen('Flip')` returns, the byte is written
+  at the time the WAV pulse would start (`timing: wav`, default), so both
+  backends mark the same moment, or at once (`timing: flip`). A Flip later
+  than that time is flagged `serial_after_planned_time`. The lines return
+  to 0 `reset_after_s` (10 ms) after each code and before the next one, so
+  repeated events stay separate. Q before the Flip cancels the armed event
+  and nothing is sent. The markers file gains a
+  `serial_code` column; `audio_start_getsecs` holds the IOPort write time
+  for serial runs, so the offset summary, PDF and trial QC apply unchanged.
+  The manifest records `trigger_serial` (port, settings, codes).
+- `markers.backend: both` sends the WAV pulse and the serial byte for every
+  event, the byte at the WAV pulse's planned start, to compare the two in
+  one recording. The markers file adds `serial_write_getsecs`,
+  `serial_status` and `serial_qc_flags`; after the run the terminal prints
+  serial − WAV planned start, serial − WAV reported start and serial −
+  Flip.
+- `analyze_aot_ephys_photodiode` reads BioSemi BDF recordings: the
+  photodiode channel (`"Photo"` by default) and the serial bytes on the
+  `Status` trigger lines (bits 1-8, `'StatusMask'` for others). Each byte is
+  paired with its logged write time (`serial_write_getsecs`), also in a
+  `both` run, and its code is checked against the logged `serial_code`. A
+  sample caught while the lines change (a 2 before a 3) belongs to the code
+  beside it. `'TriggerSource'` (`wav` or `serial`) says which output an
+  analog trigger channel recorded; a serial run expects positive pulses of
+  one class and no fixed width.
+- The offset summary and PDF now say "trigger start" rather than "audio".
+
 ## 2026-11-11 — Photodiode measurement script
 
 - New `analyze_aot_ephys_photodiode(recording, sub, ses, run[, rec])` for the

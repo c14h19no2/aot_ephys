@@ -5,16 +5,23 @@ function report=analyze_aot_ephys_photodiode(recording,varargin)
 % recording is one recording of two channels on the same clock, the photodiode
 % over the patch and the trigger output: a struct with fields photodiode,
 % trigger and sample_rate_hz; a WAV file (channel 1 photodiode, channel 2
-% trigger unless 'PhotodiodeChannel'/'TriggerChannel' say otherwise); or a
-% CSV/TSV/TXT file with one column per channel, read with readmatrix, plus
-% 'SampleRate' or 'TimeColumn' (a column of seconds).
+% trigger unless 'PhotodiodeChannel'/'TriggerChannel' say otherwise); a
+% BioSemi BDF file (channels by label or index, default "Photo" and
+% "Status"); or a CSV/TSV/TXT file with one column per channel, read with
+% readmatrix, plus 'SampleRate' or 'TimeColumn' (a column of seconds).
+% A BDF Status trigger holds the serial byte codes on its trigger lines
+% (bits 1-8 by default, 'StatusMask' picks others); each byte is paired with
+% its logged write time and its code is checked. Any other trigger channel
+% is an analog pulse: the WAV output unless the run used the serial backend
+% alone ('TriggerSource' "wav" or "serial" overrides this).
 % The run is named as for run_aot_ephys (subject, session, run and the
 % optional recording number, with 'Task' and 'Site'); its output folder is
 % found under the site's paths.output_root, the newest date unless 'Date'
 % (yyyy-mm-dd) picks one. A folder path works too. The run's *_markers.tsv
 % and *_resolved_config.json are read.
 % Options: 'Invert' (the photodiode drops when lit), 'PhotodiodeThreshold',
-% 'TriggerThreshold', 'Window' (pairing window, s), 'MinOnS', 'Output'
+% 'TriggerThreshold', 'Window' (pairing window, s), 'MinOnS', 'TriggerSource',
+% 'StatusMask', 'Output'
 % (folder for the TSV/JSON/PDF, default the run folder; "" writes nothing),
 % 'Print' (default true), 'Task', 'Site', 'SubjectMap', 'Date'.
 % For each movie onset, delta_s = trigger edge - photodiode edge; positive
@@ -25,8 +32,10 @@ addParameter(parser,'Task',"video",@(x) ischar(x)||(isstring(x)&&isscalar(x)));
 addParameter(parser,'Site',"",@(x) ischar(x)||(isstring(x)&&isscalar(x)));
 addParameter(parser,'SubjectMap',"",@(x) ischar(x)||(isstring(x)&&isscalar(x)));
 addParameter(parser,'Date',"",@(x) ischar(x)||(isstring(x)&&isscalar(x)));
-addParameter(parser,'PhotodiodeChannel',1,@(x) isnumeric(x)&&isscalar(x)&&x>=1);
-addParameter(parser,'TriggerChannel',2,@(x) isnumeric(x)&&isscalar(x)&&x>=1);
+addParameter(parser,'PhotodiodeChannel',1,@isChannel);
+addParameter(parser,'TriggerChannel',2,@isChannel);
+addParameter(parser,'TriggerSource',"auto",@(x) any(strcmpi(string(x),["auto","wav","serial"])));
+addParameter(parser,'StatusMask',255,@(x) isnumeric(x)&&isscalar(x)&&x>=1&&x<2^24&&x==round(x));
 addParameter(parser,'TimeColumn',[],@(x) isempty(x)||(isnumeric(x)&&isscalar(x)&&x>=1));
 addParameter(parser,'SampleRate',NaN,@(x) isnumeric(x)&&isscalar(x));
 addParameter(parser,'Invert',false,@(x) islogical(x)&&isscalar(x));
@@ -38,6 +47,7 @@ addParameter(parser,'Output',"",@(x) ischar(x)||(isstring(x)&&isscalar(x)));
 addParameter(parser,'Print',true,@(x) islogical(x)&&isscalar(x));
 parse(parser,args{:});
 p=parser.Results;
+p.Defaults=parser.UsingDefaults;
 outputGiven=~ismember('Output',parser.UsingDefaults);
 
 otherDates=strings(0,1);
@@ -58,7 +68,8 @@ assert(isfile(configPath),'ephys:RunFolder','Missing %s',configPath);
 config=jsondecode(fileread(configPath));
 options=struct('Invert',p.Invert,'PhotodiodeThreshold',p.PhotodiodeThreshold, ...
     'TriggerThreshold',p.TriggerThreshold,'Window',p.Window,'MinOnS',p.MinOnS, ...
-    'RefreshIntervalS',NaN);
+    'RefreshIntervalS',NaN,'TriggerSource',lower(string(p.TriggerSource)), ...
+    'TriggerCodes',false);
 manifestPath=fullfile(runFolder,stem+"_manifest.json");
 if isfile(manifestPath)
     manifest=jsondecode(fileread(manifestPath));
@@ -67,7 +78,10 @@ if isfile(manifestPath)
     end
 end
 
-[photodiode,trigger,sampleRate,source]=loadRecording(recording,p);
+[photodiode,trigger,sampleRate,source,codes]=loadRecording(recording,p);
+options.TriggerCodes=codes;
+% Codes on the trigger lines came from the serial port.
+if codes&&options.TriggerSource=="auto", options.TriggerSource="serial"; end
 report=ephys.photodiodeReport(photodiode,trigger,sampleRate,markers,config,options);
 report.run_id=stem;
 report.run_folder=runFolder;
@@ -114,7 +128,13 @@ if ~isempty(args)&&~(ischar(args{1})||isstring(args{1}))
 end
 end
 
-function [photodiode,trigger,sampleRate,source]=loadRecording(recording,p)
+function ok=isChannel(x)
+ok=(isnumeric(x)&&isscalar(x)&&x>=1&&x==round(x))|| ...
+    ((ischar(x)||(isstring(x)&&isscalar(x)))&&strlength(string(x))>0);
+end
+
+function [photodiode,trigger,sampleRate,source,codes]=loadRecording(recording,p)
+codes=false;
 if isstruct(recording)
     for field=["photodiode","trigger","sample_rate_hz"]
         assert(isfield(recording,field),'ephys:Recording', ...
@@ -129,6 +149,22 @@ assert(ischar(recording)||(isstring(recording)&&isscalar(recording)), ...
 source=string(recording);
 assert(isfile(source),'ephys:Recording','Recording file not found: %s',source);
 [~,~,extension]=fileparts(source);
+if strcmpi(extension,'.bdf')
+    channels={p.PhotodiodeChannel,p.TriggerChannel};
+    if ismember('PhotodiodeChannel',p.Defaults), channels{1}="Photo"; end
+    if ismember('TriggerChannel',p.Defaults), channels{2}="Status"; end
+    photodiode=ephys.readBdf(source,channels{1}); trigger=ephys.readBdf(source,channels{2});
+    sampleRate=photodiode.sample_rate_hz;
+    assert(trigger.sample_rate_hz==sampleRate,'ephys:Recording', ...
+        'The photodiode (%g Hz) and trigger (%g Hz) channels differ in sample rate.', ...
+        sampleRate,trigger.sample_rate_hz);
+    codes=strcmpi(trigger.channels,"Status");
+    photodiode=photodiode.data;
+    if codes, trigger=bitand(trigger.data,p.StatusMask); else, trigger=trigger.data; end
+    return;
+end
+assert(isnumeric(p.PhotodiodeChannel)&&isnumeric(p.TriggerChannel),'ephys:RecordingChannel', ...
+    'Channel labels work for BDF files only; give column numbers.');
 if strcmpi(extension,'.wav')
     [data,sampleRate]=audioread(char(source));
     assert(~isfinite(p.SampleRate)||p.SampleRate==sampleRate,'ephys:Recording', ...

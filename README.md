@@ -86,6 +86,13 @@ verify_aot_ephys_media();        % 所选视频目录中的全部 MP4（较慢�
 视频／blank onset，以及默认关闭的视频 offset。它们是模拟波形，不是整数 TTL 编码。音频按记录的
 Flip 时间轴提前预约，与画面 onset 保持固定关系。固定注视与 blank 按首次 onset + n × IFI 刷新。
 
+site 中设 `markers.backend: serial` 并填 `markers.serial.port`（如 `COM3`）时，改为通过串口
+（如 BioSemi USB trigger 接口）为每个事件写一个代码字节（默认 run 开始 1、结束 2、视频 onset 3、
+blank onset 4，见 `markers.serial.codes`）。字节在该事件的 Flip 返回后、等到 WAV 脉冲本应开始的
+时间再写出，与 WAV trigger 标记同一时刻；10 ms 后 trigger 线清零。USB 串口适配器的延迟定时器
+（FTDI 默认 16 ms）请在设备管理器中设为 1 ms；剩余的固定延迟用光电二极管测量。
+见 [docs/trigger_timing.md](docs/trigger_timing.md) 第 11 节。
+
 **Windows 笔记本注意事项**
 
 - 显示缩放设为 100%（150% 时 PTB 同步检查经常失败）；接通电源；运行前关闭其他程序。
@@ -96,6 +103,8 @@ Flip 时间轴提前预约，与画面 onset 保持固定关系。固定注视�
   （与 `run_aot_ephys` 相同的编号，按名称在输出目录中找到该 run，最近日期优先；也可直接给输出文件夹）：自动把实测
   trigger 脉冲与光电二极管亮起配对，在命令行给出 trigger − 光电边沿的中位数、SD、范围和漂移，
   并把逐 trial 的 TSV、JSON 和 PDF 写入该 run 的输出文件夹（见 [docs/trigger_timing.md](docs/trigger_timing.md) 第 9 节）。
+  BioSemi 的 `.bdf` 文件可直接使用：默认读取 `Photo` 通道（光电二极管）和 `Status` 通道（COM 口发送的
+  trigger 字节），每个字节与记录的发送时间配对并核对编码；通道名不同时用 `'PhotodiodeChannel'`、`'TriggerChannel'` 指定。
 
 每次运行生成的 `*_trigger_offsets.pdf` 比较的是两个软件估计时间（音频开始 − 画面 Flip），
 不是物理延迟；如何读这份 PDF 见 [docs/trigger_timing.md](docs/trigger_timing.md)。

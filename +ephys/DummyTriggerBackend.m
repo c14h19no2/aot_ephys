@@ -8,8 +8,10 @@ classdef DummyTriggerBackend < ephys.TriggerBackend
         FailOnSubmit=NaN
         Settings=struct()
         Waves=struct([])
-        Pending=repmat(ephys.emptyTriggerReceipt(),0,1)
-        Completed=repmat(ephys.emptyTriggerReceipt(),0,1)
+        % Built in the constructor: a property default is evaluated once per
+        % MATLAB session, and would keep an older receipt layout.
+        Pending
+        Completed
     end
     methods
         function obj=DummyTriggerBackend(clockFcn,failOnSubmit,waitFcn)
@@ -17,13 +19,15 @@ classdef DummyTriggerBackend < ephys.TriggerBackend
             if nargin<2 || isempty(failOnSubmit), failOnSubmit=NaN; end
             if nargin<3 || isempty(waitFcn), waitFcn=@(s) WaitSecs('YieldSecs',s); end
             obj.ClockFcn=clockFcn; obj.FailOnSubmit=failOnSubmit; obj.WaitFcn=waitFcn;
+            obj.Pending=repmat(ephys.emptyTriggerReceipt(),0,1);
+            obj.Completed=repmat(ephys.emptyTriggerReceipt(),0,1);
         end
         function configure(obj,settings)
             obj.Settings=settings;
             if isfield(settings,'waveforms'), obj.Waves=ephys.loadTriggerWaveforms(settings); end
         end
         function open(obj), obj.IsOpen=true; end
-        function receipt=submit(obj,key,eventId,when)
+        function receipt=submit(obj,key,eventId,when,~)
             if nargin<4, when=NaN; end
             assert(obj.IsOpen,'ephys:TriggerState','Dummy trigger backend is not open.');
             obj.SubmitCount=obj.SubmitCount+1;

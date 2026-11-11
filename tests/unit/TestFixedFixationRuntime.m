@@ -200,6 +200,44 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
         end
     end
     methods (Test)
+        function serialBytesFollowTheirFlipsAtTheWavTime(tc)
+            % markers.backend serial: each byte is written after its event's
+            % Flip returned, at the time the WAV pulse would start, in held
+            % and steady modes alike.
+            for steady=[false true]
+                tc.SteadyFlip=steady;
+                % The scripted input sends Space once per run.
+                TestFixedFixationRuntime.sim('set','spaceSent',false);
+                % The port follows the session clock; its writes take no time.
+                port=FakeSerialPort(); port.ClockFcn=@GetSecs; port.WriteSeconds=0;
+                backend=ephys.SerialTriggerBackend(@(varargin) port.call(varargin{:}), ...
+                    @GetSecs,@(s) WaitSecs(s));
+                job=tc.createJob(.2,true,[],backend);
+                job.run();
+                job.close();   % as runSession does: the port closes with the session
+                markers=job.Triggers.records();
+                rows=job.Log.flipRecords();
+                tc.verifyEqual([markers.status],repmat("complete",1,6));
+                tc.verifyEqual(port.codes(),[1 4 6 4 6 2]);
+                tc.verifyEqual([markers.serial_code],[1 4 6 4 6 2]);
+                for k=1:numel(markers)
+                    flip=rows([rows.flip_seq]==markers(k).associated_flip_seq);
+                    tc.verifyNumElements(flip,1);
+                    % After the Flip returned and not before the WAV time.
+                    tc.verifyGreaterThanOrEqual(markers(k).write_getsecs,flip.flip_return_getsecs);
+                    tc.verifyGreaterThanOrEqual(markers(k).write_getsecs, ...
+                        markers(k).planned_audio_getsecs-1e-9);
+                    next=rows([rows.flip_seq]==flip.flip_seq+1);
+                    if ~isempty(next)
+                        tc.verifyLessThanOrEqual(markers(k).audio_start_getsecs,next.flip_submit_getsecs);
+                    end
+                    tc.verifyEqual(markers(k).audio_visual_delta_s, ...
+                        markers(k).audio_start_getsecs-flip.stimulus_onset_getsecs,'AbsTol',1e-12);
+                end
+                tc.verifyFalse(port.Open);
+                tc.verifyEqual(port.Written(end,2),0);   % lines low at the end
+            end
+        end
         function heldModeKeepsOneFlipBeforeEachOnset(tc)
             job=tc.createJob(.2,true);
             job.run();
@@ -302,9 +340,10 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
             guard=onCleanup(@() fclose(fid)); %#ok<NASGU>
             fprintf(fid,'%s\n',char(join(lines,newline)));
         end
-        function job=createJob(tc,initialSeconds,withMarkers,runOutput)
+        function job=createJob(tc,initialSeconds,withMarkers,runOutput,backend)
             if nargin<2, initialSeconds=.2; end
             if nargin<3, withMarkers=false; end
+            if nargin<5, backend=[]; end
             schedule=fullfile(ephys.projectRoot(),'config','runs','debug_blank.yml');
             [c,p]=ephys.loadConfig("video",schedule,testSite(),true,"");
             c.schedule="blank";
@@ -333,11 +372,14 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
                 c.markers.video_offset_enabled=true;
             end
             c.paths.output_root=tempname(tc.Folder);
-            if nargin>=4
+            if nargin>=4 && ~isempty(runOutput)
                 c.paths.output_root=runOutput.root;
                 c.run_output=rmfield(runOutput,'root');
             end
-            job=FixedFixationSessionProbe(c,p,"fixed_fixation",@TestFixedFixationRuntime.input);
+            if isa(backend,'ephys.SerialTriggerBackend')
+                c.markers.backend="serial"; c.markers.serial.port="COM3";
+            end
+            job=FixedFixationSessionProbe(c,p,"fixed_fixation",@TestFixedFixationRuntime.input,backend);
             tc.addTeardown(@() delete(job));
         end
     end

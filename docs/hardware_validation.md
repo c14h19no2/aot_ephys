@@ -50,6 +50,12 @@ wait for that last pulse to complete before closing audio. A cancelled row is
 not an emitted waveform. Memory events use an independent named dummy backend
 and produce no audio or electrical signal.
 
+With the serial backend, the byte is written right after the event's Flip
+returns; the USB-serial adapter's latency timer (16 ms by default on FTDI
+adapters, set it to 1 ms) and the box add a delay the software cannot see,
+so the photodiode measurement below is the only way to know the
+trigger-to-light offset.
+
 Measure the analog waveform directly and, if a converter is used, also the final
 signal received by the recording system. Verify polarity, both amplitude classes, width, idle
 level, classification and no extra edges. Record the output and photodiode on
@@ -105,7 +111,8 @@ constant latency. Until those recordings exist, physical display/TTL latency
 and jitter remain **unmeasured**.
 
 `analyze_aot_ephys_photodiode(recording, sub, ses, run)` does this pairing
-for a two-channel recording of one run, found by name under the site's output
+for a two-channel recording of one run (WAV, text, or a BioSemi BDF with the
+serial bytes on its Status lines), found by name under the site's output
 root (see [trigger_timing.md](trigger_timing.md), section 9): it detects the
 recorded pulses, matches them to the run's logged
 pulses with a fitted clock offset and drift, checks each pulse's polarity and

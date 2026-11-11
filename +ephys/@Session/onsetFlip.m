@@ -25,7 +25,8 @@ function [row,marker,plannedOnset] = onsetFlip(obj,ctx,phase,eventType,plannedOn
     deferred = obj.usesDeferredOnset();
     [raw,marker] = ephys.submitPreparedOnset(requestTime,predictedOnset, ...
         @(when) obj.scheduleOnsetMarker(ctx,eventType,when), ...
-        @(when) obj.submitOnsetFlip(ctx,phase,when,predictedOnset,deferred),frameReady);
+        @(when,reserved) obj.submitOnsetFlip(ctx,phase,when,predictedOnset,deferred,reserved), ...
+        frameReady);
     obj.LastVBL = raw.vbl;
     row = obj.Log.flip(ctx,phase,1,raw,requestTime,frame,diode);
     obj.Triggers.poll();

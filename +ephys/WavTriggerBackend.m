@@ -14,7 +14,9 @@ classdef WavTriggerBackend < ephys.TriggerBackend
         WaitFcn
         InitializeFcn
         Pending=struct('receipt',{},'slave',{},'previous_start',{},'master_xruns',{})
-        Completed=repmat(ephys.emptyTriggerReceipt(),0,1)
+        % Built in the constructor: a property default is evaluated once per
+        % MATLAB session, and would keep an older receipt layout.
+        Completed
         % Collision checks need only [planned start, observed start, pulse
         % width, cancelled] per reservation; small rows keep polls cheap.
         ReservationTimes=zeros(0,4)
@@ -28,6 +30,7 @@ classdef WavTriggerBackend < ephys.TriggerBackend
             if nargin<4 || isempty(initializeFcn), initializeFcn=@() InitializePsychSound(1); end
             obj.AudioFcn=audioFcn; obj.ClockFcn=clockFcn;
             obj.WaitFcn=waitFcn; obj.InitializeFcn=initializeFcn;
+            obj.Completed=repmat(ephys.emptyTriggerReceipt(),0,1);
             obj.ReservationIndex=containers.Map('KeyType','char','ValueType','double');
         end
         function configure(obj,settings)
@@ -69,7 +72,7 @@ classdef WavTriggerBackend < ephys.TriggerBackend
                 rethrow(cause);
             end
         end
-        function receipt=submit(obj,key,eventId,when)
+        function receipt=submit(obj,key,eventId,when,~)
             assert(obj.IsOpen,'ephys:TriggerState','WAV trigger backend is not open.');
             obj.advance();
             k=find(string({obj.Waves.trigger_key})==string(key));

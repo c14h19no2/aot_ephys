@@ -62,6 +62,17 @@ classdef TriggerOutput < handle
             obj.RowStore.replace(ix,obj.checkSync(row)); obj.poll();
             row=obj.RowStore.at(ix); obj.raiseFailure(row);
         end
+        function row=release(obj,eventId,onsetTime)
+            % The event's Flip has returned: a backend that writes at onset
+            % (serial) does so now; a scheduled backend (WAV) returns [].
+            row=[];
+            receipt=obj.Backend.release(eventId,onsetTime);
+            if isempty(receipt), return; end
+            ix=obj.index(eventId);
+            row=obj.merge(obj.RowStore.at(ix),receipt);
+            obj.RowStore.replace(ix,row);
+            obj.raiseFailure(row);
+        end
         function row=emit(obj,eventType,context,flip,inputTime,responseType)
             % Immediate events are reserved for nonvisual cleanup or dummy tasks.
             if nargin<4, flip=[]; end
@@ -171,7 +182,7 @@ classdef TriggerOutput < handle
                     assert(all(separated(active)),'ephys:TriggerCollision', ...
                         'Waveforms would overlap or violate the minimum low interval.');
                 end
-                receipt=obj.Backend.submit(key,row.event_id,when);
+                receipt=obj.Backend.submit(key,row.event_id,when,string(eventType));
                 row=obj.merge(row,receipt);
                 if isfinite(when), row.audio_lead_s=when-row.write_getsecs; end
                 obj.RowStore.replace(ix,row); obj.raiseFailure(row);

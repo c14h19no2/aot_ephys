@@ -329,7 +329,7 @@ classdef Session < handle
 
         [row,marker,plannedOnset] = steadyOnsetFlip(obj,ctx,holdPhase,anchorFlip,phase,eventType,plannedOnset)
 
-        raw = submitOnsetFlip(obj,ctx,phase,requestTime,predictedOnset,deferred)
+        raw = submitOnsetFlip(obj,ctx,phase,requestTime,predictedOnset,deferred,marker)
 
         function value = usesDeferredOnset(obj)
             value = ismac && obj.DisplayTiming.external_display_backend;

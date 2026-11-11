@@ -225,6 +225,100 @@ classdef TestPhotodiodeAnalysis < matlab.unittest.TestCase
             report=analyze_aot_ephys_photodiode(recording,folders(1),'Output',"",'Print',false);
             tc.verifyEqual(report.run_folder,folders(1));
         end
+        function bdfChannelsAreReadByLabelOrIndex(tc)
+            folder=tempname; mkdir(folder);
+            guard=onCleanup(@() rmdir(folder,'s')); %#ok<NASGU>
+            fs=16; n=3*fs;
+            eeg=round(1000*sin((1:n)'/3)); eeg(5)=-2^23; eeg(6)=2^23-1;
+            photo=(0:n-1)'*1000-20000;
+            status=bitor(2^16+2^20,[zeros(10,1);7*ones(5,1);zeros(n-15,1)]);
+            path=fullfile(folder,'run.bdf');
+            % A partial record at the end, as when a recording is stopped.
+            writeTestBdf(path,["A1","Photo","Status"],fs,[eeg photo status], ...
+                [-2^23 2^23-1;-262144 262143;-2^23 2^23-1],uint8(1:20));
+            r=ephys.readBdf(path,["photo","Status"]);
+            tc.verifyEqual(r.labels,["A1","Photo","Status"]);
+            tc.verifyEqual(r.channels,["Photo","Status"]);
+            tc.verifyEqual([r.sample_rate_hz r.record_count r.record_s],[fs 3 1]);
+            tc.verifyEqual(r.start,"11.11.2616.08.41");
+            % Photo maps -2^23..2^23-1 onto -262144..262143 (one count = 1/32).
+            tc.verifyEqual(r.data(:,1),(photo+2^23)*(2*262144-1)/(2^24-1)-262144,'AbsTol',1e-6);
+            tc.verifyEqual(r.data(:,2),status);   % raw, with its flag bits
+            r=ephys.readBdf(path,1);
+            tc.verifyEqual(r.data,eeg);           % signed, including both extremes
+            tc.verifyError(@() ephys.readBdf(path,"Erg1"),'ephys:RecordingChannel');
+            tc.verifyError(@() ephys.readBdf(path,4),'ephys:RecordingChannel');
+            other=fullfile(folder,'other.bdf');
+            fid=fopen(other,'w'); fwrite(fid,zeros(1,512),'uint8'); fclose(fid);
+            tc.verifyError(@() ephys.readBdf(other,1),'ephys:Recording');
+        end
+        function statusCodesBecomePulses(tc)
+            % A code straight after another starts a new pulse; repeated
+            % samples of one code are one pulse.
+            codes=[0 0 3 3 3 0 0 4 4 2 2 0 5]';
+            pulses=ephys.statusPulses(codes,1000);
+            tc.verifyEqual([pulses.code],[3 4 2 5]);
+            tc.verifyEqual([pulses.time_s],([3 8 10 13]-1.5)/1000,'AbsTol',1e-12);
+            tc.verifyEqual([pulses.width_s],[3 2 2 1]/1000,'AbsTol',1e-12);
+            tc.verifyTrue(all([pulses.polarity]==1));
+            % Lines caught mid-change: a 2 before a 3, a 1 as a 3 falls, a 7
+            % between a 5 and a 3. Each belongs to the code beside it.
+            codes=[0 0 2 3 3 3 3 0 0 3 3 3 1 0 0 5 5 5 5 7 3 3 3 3 0]';
+            pulses=ephys.statusPulses(codes,1000);
+            tc.verifyEqual([pulses.code],[3 3 5 3]);
+            tc.verifyEqual([pulses.time_s],([3 10 16 20]-1.5)/1000,'AbsTol',1e-12);
+            tc.verifyEqual([pulses.width_s],[5 4 4 5]/1000,'AbsTol',1e-12);
+            % With no settling time every code is its own pulse.
+            tc.verifyEqual([ephys.statusPulses(codes,1000,0).code],[2 3 3 1 5 7 3]);
+            tc.verifyEmpty(ephys.statusPulses(zeros(5,1),1000));
+            tc.verifyError(@() ephys.statusPulses([0 1.5],1000),'ephys:TriggerSignal');
+        end
+        function bdfStatusIsPairedWithTheSerialBytesOfABothRun(tc)
+            % A run with backend "both" recorded on BioSemi: the photodiode
+            % and the serial bytes on the Status lines, no WAV channel.
+            f=TestPhotodiodeAnalysis.fixture();
+            f.config.markers.backend="both";
+            [f,status,photo,fs,deltaTrue]=TestPhotodiodeAnalysis.serialRecording(f);
+            folder=tempname; mkdir(folder);
+            guard=onCleanup(@() rmdir(folder,'s')); %#ok<NASGU>
+            stem='sub-001_ses-01_run-08_task-video';
+            TestPhotodiodeAnalysis.writeRun(folder,stem,f);
+            bdf=fullfile(folder,'recording.bdf');
+            % Flag bits above the trigger lines stay set throughout.
+            writeTestBdf(bdf,["A1","Photo","Status"],fs, ...
+                [zeros(numel(photo),1) round(photo) bitor(2^16+2^20,status)]);
+            text=evalc('report=analyze_aot_ephys_photodiode(bdf,folder,''Output'',"");');
+            tc.verifySubstring(text,'Trigger: serial bytes (trigger-line codes)');
+            tc.verifySubstring(text,'Movie onsets paired: 8/8.');
+            tc.verifyEqual(report.status,"complete");
+            tc.verifyEmpty(report.issues);
+            tc.verifyEqual(report.trigger.source,"serial");
+            tc.verifyTrue(report.trigger.from_codes);
+            tc.verifyEqual(report.trigger.code_mismatch_count,0);
+            tc.verifyTrue(all(string({report.onsets.waveform_check})=="ok"));
+            tc.verifyEqual(report.recording.sample_rate_hz,fs);
+            tc.verifyEqual([report.alignment.matched_count report.alignment.missing_count ...
+                report.alignment.extra_count],[12 0 0]);
+            % Each edge lies within half a sample (about 0.25 ms) of the true time.
+            tc.verifyEqual([report.onsets.delta_s]',deltaTrue,'AbsTol',1/fs);
+            % The serial write follows the Flip by 7.9 ms (not the WAV's 7.7 ms).
+            tc.verifyEqual(report.summary.picture_after_flip_median_s, ...
+                .0079-report.summary.median_s,'AbsTol',1e-9);
+            tc.verifyTrue(isnan(report.trigger.expected_width_s));
+            % A wrong byte on the lines is reported.
+            wrong=status; at=find(status==3,1);
+            wrong(at:at+find(status(at:end)~=3,1)-2)=6;
+            wrong(at-1)=2;   % with a mixed sample before it
+            report=ephys.photodiodeReport(photo,wrong,fs,struct2table(f.markers),f.config, ...
+                struct('TriggerSource',"serial",'TriggerCodes',true));
+            tc.verifyEqual(report.trigger.code_mismatch_count,1);
+            tc.verifySubstring(strjoin(report.issues," "),'differ from the logged serial code');
+            % A WAV-only run has no serial bytes to pair with.
+            f.config.markers.backend="wav";
+            tc.verifyError(@() ephys.photodiodeReport(photo,status,fs, ...
+                struct2table(f.markers),f.config,struct('TriggerSource',"serial", ...
+                'TriggerCodes',true)),'ephys:TriggerSource');
+        end
     end
     methods (Static)
         function f=fixture(varargin)
@@ -287,6 +381,36 @@ classdef TestPhotodiodeAnalysis < matlab.unittest.TestCase
                 'config',struct('protocol',struct('video_duration_s',movie), ...
                     'markers',struct('wav',struct('max_sync_error_s',.002)), ...
                     'display',struct('expected_refresh_hz',60)));
+        end
+        function [f,status,photo,fs,deltaTrue]=serialRecording(f)
+            % The fixture's run with serial bytes 0.2 ms after each WAV start,
+            % recorded at 2048 Hz: codes on the trigger lines for 10 ms, and the
+            % photodiode in BioSemi-like units. One WAV start is marked failed
+            % while its byte went out, as a "both" run can log.
+            codes=struct('run_start',1,'run_end',2,'video_onset',3,'blank_onset',4);
+            for k=1:numel(f.markers)
+                type=f.markers(k).event_type;
+                f.markers(k).serial_code=codes.(type);
+                f.markers(k).serial_write_getsecs=f.markers(k).audio_start_getsecs+.0002;
+                f.markers(k).serial_status="complete";
+            end
+            f.markers(3).status="failed"; f.markers(3).cancellation_status="already_started";
+            fs=2048; t0=1000;
+            recorded=@(logged) 2+(logged-t0)*(1+30e-6);
+            time=(0:ceil(recorded(f.markers(end).serial_write_getsecs)+3)*fs-1)'/fs;
+            status=zeros(numel(time),1);
+            for k=1:numel(f.markers)
+                start=recorded(f.markers(k).serial_write_getsecs);
+                status(time>=start&time<start+.01)=f.markers(k).serial_code;
+            end
+            lit=false(numel(time),1);
+            video=find(string({f.markers.event_type})=="video_onset");
+            deltaTrue=-.017+.0004*cos((1:numel(video))');
+            for n=1:numel(video)
+                start=recorded(f.markers(video(n)).serial_write_getsecs)-deltaTrue(n);
+                lit(time>=start&time<start+2.5)=true;
+            end
+            photo=1e4+3e4*double(lit);
         end
         function row=marker(nr,trial,type,key,audio,file,condition)
             row=ephys.emptyMarker();

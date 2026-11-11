@@ -276,13 +276,28 @@ To know when the stimulus appeared relative to the trigger in your recording:
    a photodiode over it.
 2. Record the photodiode and the trigger output on two channels of the
    **same** recording system.
-3. Save both channels (a two-channel WAV, or a CSV/TSV with one column per
-   channel and a time column) and let the script pair them with the run's
-   markers:
+3. Save both channels (a two-channel WAV, a CSV/TSV with one column per
+   channel and a time column, or the BioSemi BDF file) and let the script
+   pair them with the run's markers:
 
    ```matlab
    report = analyze_aot_ephys_photodiode('C:\path\to\recording.wav', 1,1,1,1);
+   report = analyze_aot_ephys_photodiode('C:\path\to\recording.bdf', 1,1,1,1);
    ```
+
+   A BDF file is read by channel label: the photodiode from `"Photo"` and
+   the trigger from `"Status"` unless `'PhotodiodeChannel'` or
+   `'TriggerChannel'` name others (labels or channel numbers). On `Status`
+   the trigger lines carry the serial bytes (bits 1-8; `'StatusMask'`
+   selects other bits): each new code is a pulse, paired with the byte's
+   logged write time, and its code is checked against the logged one. The
+   lines of one byte do not switch at the same instant, so a sample caught
+   between two codes (a 2 before a 3) is counted with the code beside it.
+   An analog trigger channel is taken to be the WAV output, except in a
+   serial-only run; `'TriggerSource','serial'` or `'wav'` says otherwise
+   (in a `both` run, a TTL from the serial box recorded on an analog
+   input is `'serial'`). At 1024 Hz each edge is known to within about
+   half a millisecond.
 
    The run is named as for `run_aot_ephys` (subject, session, run and the
    optional recording number; `'Task','practice'` for a practice run), and
@@ -364,6 +379,75 @@ photodiode can.
    compare the spread (SD, range, outliers) of trigger edge − photodiode edge
    between the modes; keep the mode with the smaller spread. Its median is
    the constant to correct in analysis.
+
+## 11. Serial (COM port) triggers
+
+With `markers.backend: serial` the run sends one code byte per event to the
+serial port in `markers.serial.port` (for example `COM3`, a BioSemi USB
+trigger interface or another USB-to-TTL box that puts the byte on the
+recording system's trigger lines),
+through Psychtoolbox's IOPort. The bytes are in `markers.serial.codes`
+(defaults: run start 1, run end 2, video onset 3, blank onset 4, video
+offset 5, blank offset 6, fixation onset 7).
+
+How it relates to the WAV timing:
+
+- A WAV pulse is scheduled ahead to start at the predicted onset of the
+  frame (`planned_audio_getsecs`). A serial byte cannot be scheduled, so the
+  event is armed when the run plans it, and after `Screen('Flip')` returns
+  for that event the backend waits until that same planned time and then
+  writes (`markers.serial.timing: wav`, the default). Both backends
+  therefore mark the same moment relative to the screen: on the Windows
+  test laptop the Flip returns at its timestamp and the planned time is
+  about 7.7 ms later, so the byte waits about 7.7 ms. The wait happens before
+  the next frame is drawn, which still leaves about 7 ms for it.
+- `timing: flip` writes as soon as the Flip returns instead, about 7.7 ms
+  earlier than the WAV pulse on that laptop.
+- A late Flip cannot be undone: the WAV pulse would have started on time,
+  the byte goes out late and is flagged `serial_after_planned_time`. Q
+  before the Flip cancels the armed event; no byte is sent.
+- The BioSemi USB trigger interface holds a byte on its trigger lines until
+  the next one. The lines go back to 0 `markers.serial.reset_after_s`
+  (default 10 ms) after each code, at the next refresh, and always before
+  the next code, so two identical events in a row stay separate events.
+  The lines are set to 0 when the port opens, and the last code is cleared
+  at the end of the run.
+- The markers file keeps its columns: `audio_start_getsecs` holds the
+  IOPort write-completion time (the byte reached the driver),
+  `write_getsecs` the time just before the write, and `serial_code` the
+  byte. `audio_visual_delta_s` is then write time − Flip timestamp
+  (about +7.7 ms with `timing: wav` on the test laptop, like the WAV
+  offsets), and the usual offset summary, PDF and trial QC apply.
+- What the software cannot see is the USB and box latency between the
+  write and the electrical edge. USB-serial adapters buffer bytes for up to
+  one "latency timer" period (16 ms by default on FTDI adapters; set it to
+  1 ms in Device Manager, Port Settings, Advanced). Measure the remaining
+  constant with the photodiode (section 9); `analyze_aot_ephys_photodiode`
+  treats every recorded pulse of a serial run as positive and does not
+  expect two amplitude classes.
+
+The audio settings (`markers.waveforms`, `markers.wav`) stay in the
+configuration and are not used by a serial run; `max_sync_error_s` remains
+the trial QC reference.
+
+**Both at once (`markers.backend: both`).** To compare the two outputs in
+one recording, `both` schedules every WAV pulse as usual and writes the
+serial byte for the same event at the WAV pulse's planned start. The
+markers file keeps the WAV in its audio columns and adds
+`serial_write_getsecs`, `serial_status` and `serial_qc_flags`; a failed
+serial write is recorded there and the WAV pulses continue. After the run
+the terminal adds:
+
+```text
+Serial bytes: 86 written; 0 flagged (see serial_qc_flags).
+  serial - WAV planned start: median +0.350 ms, range [...] ms (N=86).
+  serial - WAV reported start: median +0.350 ms, range [...] ms (N=86).
+  serial - visual Flip: median +8.000 ms, range [...] ms (N=86).
+```
+
+These are software times. On the BioSemi recording, record the WAV (an
+analog input) and the serial codes (the Status channel) together with the
+photodiode to see the real offsets.
 
 ## Code references
 

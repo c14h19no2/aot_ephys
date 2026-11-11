@@ -23,6 +23,10 @@ function initialize(obj,config,provenance,runId,backend)
         end
         if selected == "wav"
             backend = ephys.WavTriggerBackend();
+        elseif selected == "serial"
+            backend = ephys.SerialTriggerBackend();
+        elseif selected == "both"
+            backend = ephys.CompositeTriggerBackend();
         else
             backend = ephys.DummyTriggerBackend();
         end

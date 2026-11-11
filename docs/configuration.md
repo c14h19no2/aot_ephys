@@ -138,7 +138,12 @@ protocol:
 | `playback.native_disable_hw_decode` | 默认 `false`；本机 site 为 `true`，使用 PTB 官方软件视频解码选项。显示和 Flip 仍由 PTB/GPU 执行。 |
 | `playback.startup_preload_movies` | Space 提示前准备的视频句柄数，默认 `2`；原生模式允许 `1` 或 `2`。旧 `frames` 模式按不同文件缓存，`0` 可关闭。 |
 | `playback.max_texture_bytes` | 当前与下一个视频合计的估计 RGBA 解码帧内存上限，默认 1.25 GiB（两段 2.5 s、1280 × 720、60 fps 练习视频需 1.11 GB；两段正式 1920 × 1080、24 fps 视频需 1.01 GB）；不包括 CPU 数据、窗口等其他开销。 |
-| `markers.backend` | 视频使用 `wav`，通过 PsychPortAudio 输出模拟波形；`dummy` 仅供无声软件测试。 |
+| `markers.backend` | 视频任务的 trigger 输出：`wav` 通过 PsychPortAudio 输出模拟波形（`markers.waveforms`／`markers.wav`）；`serial` 通过串口（如 COM3 上的 USB 转 TTL 盒）为每个事件写一个代码字节（`markers.serial`）；`both` 两者同时输出，串口字节在 WAV 脉冲的计划开始时间写出，用于比较两路 trigger；`dummy` 仅供无声软件测试。 |
+| `markers.serial.port` | 串口名，如 Windows 的 `COM3`；在 site 文件中设置，`backend: serial` 时必填。 |
+| `markers.serial.baud_rate` / `port_config` | 波特率（默认 115200）和附加的 IOPort 串口设置；默认 8 位数据、无校验、1 停止位、无流控。 |
+| `markers.serial.timing` | `wav`（默认）：Flip 返回后等到 WAV 脉冲本应开始的时间（该帧的预测 onset）再写字节，与 WAV trigger 标记同一时刻；`flip`：Flip 返回后立即写。Flip 晚于计划时间时字节立即写出并标记 `serial_after_planned_time`。 |
+| `markers.serial.reset_after_s` | 每个代码写出后多久把 trigger 线清零（默认 0.01 s，在下一次刷新时；下一个代码之前也一定先清零），使相同事件连续出现时仍可区分；BioSemi USB trigger 接口会一直保持上一个字节。`0` 表示不清零。 |
+| `markers.serial.codes` | 每种事件的字节（1–255，互不相同）：`run_start`、`run_end`、`video_onset`、`blank_onset`、`video_offset`、`blank_offset`、`fixation_onset`；默认 1–7。写出时间记录在 markers 的 `audio_start_getsecs`（IOPort 写入完成时间），字节记录在 `serial_code`。 |
 | `markers.memory_backend` | 记忆任务当前使用独立的 `dummy`，只保存命名事件，不复用视频 WAV。 |
 | `markers.video_offset_enabled` | 默认 `false`；视频／blank offset 仍记录实际 Flip 时间。 |
 | `markers.fixation_onset_enabled` | 默认关闭；没有为该事件配置真实 WAV。 |

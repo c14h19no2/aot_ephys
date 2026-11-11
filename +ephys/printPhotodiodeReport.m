@@ -3,8 +3,13 @@ function printPhotodiodeReport(report)
 rule=repmat('=',1,78);
 s=report.summary; a=report.alignment; p=report.photodiode; t=report.trigger;
 fprintf('\n%s\n PHOTODIODE TIMING\n%s\n',rule,rule);
-fprintf('Recording: %.1f s at %g Hz. Trigger pulses: %d recorded, %d logged (matched %d, missing %d, extra %d', ...
-    report.recording.duration_s,report.recording.sample_rate_hz,t.pulse_count, ...
+kind='WAV pulses'; estimate='the software audio-start estimate';
+if isfield(t,'source')&&t.source=="serial"
+    kind='serial bytes'; estimate='the byte reached the lines at its logged write time';
+end
+if isfield(t,'from_codes')&&t.from_codes, kind=[kind ' (trigger-line codes)']; end
+fprintf('Recording: %.1f s at %g Hz. Trigger: %s, %d recorded, %d logged (matched %d, missing %d, extra %d', ...
+    report.recording.duration_s,report.recording.sample_rate_hz,kind,t.pulse_count, ...
     report.markers.emitted,a.matched_count,a.missing_count,a.extra_count);
 if isfinite(a.drift_ppm), fprintf('; clock drift %+.0f ppm',a.drift_ppm); end
 fprintf(').\n');
@@ -19,8 +24,8 @@ if s.paired_count>0
         s.beyond_reference_count);
     fprintf('Drift over the run: %s ms/min.',number(s.drift_ms_per_min,'%+.2f'));
     if isfinite(s.picture_after_flip_median_s)
-        fprintf(' Light appeared %+.1f ms after the logged Flip time (median; assumes the pulse starts at the software audio-start estimate).', ...
-            1000*s.picture_after_flip_median_s);
+        fprintf(' Light appeared %+.1f ms after the logged Flip time (median; assumes %s).', ...
+            1000*s.picture_after_flip_median_s,estimate);
     end
     fprintf('\n');
     fprintf('Positive = trigger after the light. Use the median as the trigger-to-picture correction when the spread is acceptable.\n');

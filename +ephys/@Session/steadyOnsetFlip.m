@@ -28,7 +28,7 @@ function [row,marker,plannedOnset] = steadyOnsetFlip(obj,ctx,holdPhase,anchorFli
     Screen('DrawingFinished',obj.Window);
     frameReady = GetSecs;
     obj.checkQuit(ctx,phase+"_prepared");
-    raw = obj.submitOnsetFlip(ctx,phase,requestTime,predictedOnset,obj.usesDeferredOnset());
+    raw = obj.submitOnsetFlip(ctx,phase,requestTime,predictedOnset,obj.usesDeferredOnset(),marker);
     raw.frame_ready_getsecs = frameReady;
     raw.submission_mode = "steady_"+raw.submission_mode;
     obj.LastVBL = raw.vbl;

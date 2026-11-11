@@ -67,7 +67,10 @@ instructions:
   memory: Please press J for a picture seen in the videos, or K for a picture not seen.
   text_height_px: 23
 markers:
-  # Video events output analog WAV pulses; event names identify them in the log.
+  # Video events: wav outputs analog pulses through PsychPortAudio (waveforms,
+  # wav); serial writes one code byte per event to a serial port (serial);
+  # both does the two at once, the byte at the WAV pulse's planned start, to
+  # compare them; dummy is software only. Event names identify every event.
   backend: wav
   # Memory events remain software-only until a separate waveform protocol is defined.
   memory_backend: dummy
@@ -106,6 +109,32 @@ markers:
     # Trial QC flags offsets more than this from the run's median offset;
     # also the reporting reference. Exceeding it never aborts the run.
     max_sync_error_s: 0.002
+  # backend: serial. One byte per event to a USB trigger interface (e.g.
+  # BioSemi's), written after the event's Flip returns.
+  serial:
+    # Serial port name, e.g. COM3 on Windows or /dev/ttyUSB0; set it per site.
+    port: ''
+    baud_rate: 115200
+    # Extra IOPort('OpenSerialPort') settings appended to 8 data bits, no
+    # parity, 1 stop bit, no flow control.
+    port_config: ''
+    # wav: wait after the Flip until the time the WAV pulse would start (the
+    # predicted onset of that frame), so both backends mark the same moment.
+    # flip: write as soon as the Flip returns.
+    timing: wav
+    # Lines return to 0 this long after each code (at the next refresh), and
+    # always before the next code, so repeated events stay separate. 0 keeps
+    # the code until the next one.
+    reset_after_s: 0.01
+    # Distinct bytes from 1 to 255. Blank and video events differ here.
+    codes:
+      run_start: 1
+      run_end: 2
+      video_onset: 3
+      blank_onset: 4
+      video_offset: 5
+      blank_offset: 6
+      fixation_onset: 7
 # A square drawn into the stimulus image for a light sensor: on_rgb255 while a
 # movie is shown (onset to offset Flip), off_rgb255 at all other times. Set it
 # per site; see docs/configuration.md.

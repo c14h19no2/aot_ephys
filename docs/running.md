@@ -39,7 +39,9 @@ Edit `config/site.local.yml` for this computer:
   folder named after the collection date (`yyyy-mm-dd`).
 - `paths.picture_root`: memory pictures, when using the memory task.
 - Display index, resolution, refresh reference, and fixation geometry.
-- Audio device and `markers.wav.output_channel` (default 2).
+- Audio device and `markers.wav.output_channel` (default 2), or
+  `markers.backend: serial` with `markers.serial.port` (for example `COM3`)
+  to send one code byte per event to a USB-to-TTL box instead.
 - The site acquisition approval field, after the site's setup has been reviewed.
 
 The common experiment timing stays in `config/experiment.yml`. The current

@@ -131,11 +131,22 @@ manifest.trigger_offset_reference_s=session.Config.markers.wav.max_sync_error_s;
 if isa(session.Triggers.Backend,'ephys.WavTriggerBackend')
     manifest.trigger_signal="named analog WAV waveform; no integer TTL encoding";
     manifest.trigger_time_source="PTB audio start estimate, not a measured electrical edge";
+elseif isa(session.Triggers.Backend,'ephys.SerialTriggerBackend')
+    manifest.trigger_signal="one code byte per event on a serial port (markers.serial.codes)";
+    manifest.trigger_time_source="IOPort write time after the event's Flip returned (timing wav: at the WAV pulse's planned time), not a measured electrical edge";
+elseif isa(session.Triggers.Backend,'ephys.CompositeTriggerBackend')
+    manifest.trigger_signal="named analog WAV waveform plus one serial code byte per event";
+    manifest.trigger_time_source="PTB audio start estimate (audio_*); IOPort write time at the WAV pulse's planned start (serial_write_getsecs); neither is a measured electrical edge";
 else
     manifest.trigger_signal="named dummy events; no electrical or audio output";
     manifest.trigger_time_source="software simulation only";
 end
-if isprop(session.Triggers.Backend,'Metadata')
+if isa(session.Triggers.Backend,'ephys.SerialTriggerBackend')
+    manifest.trigger_serial=session.Triggers.Backend.Metadata;
+elseif isa(session.Triggers.Backend,'ephys.CompositeTriggerBackend')
+    manifest.trigger_audio=session.Triggers.Backend.Wav.Metadata;
+    manifest.trigger_serial=session.Triggers.Backend.Serial.Metadata;
+elseif isprop(session.Triggers.Backend,'Metadata')
     manifest.trigger_audio=session.Triggers.Backend.Metadata;
 end
 manifest.trigger_close_error = session.Triggers.CloseError;
@@ -213,6 +224,7 @@ catch cause
         'Logs saved; could not update offset report metadata: %s',cause.message);
 end
 if ~isempty(offsetSummary), ephys.printTriggerOffsetSummary(offsetSummary); end
+ephys.printSerialTriggerSummary(markers);
 if ~isempty(memoryPerformance), ephys.printMemoryPerformance(memoryPerformance); end
 end
 
