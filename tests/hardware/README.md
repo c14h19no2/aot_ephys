@@ -20,4 +20,9 @@ the configured output directory, which is excluded from Git.
 
 Successful device execution and driver timestamp estimates do not measure
 photons or electrical edges. Physical signal measurement is documented in
-[`docs/hardware_validation.md`](../../docs/hardware_validation.md).
+[`docs/hardware_validation.md`](../../docs/hardware_validation.md). After
+recording the photodiode and the trigger output on one acquisition system,
+`analyze_aot_ephys_photodiode(recording, sub, ses, run)` pairs the recorded
+pulses with the flashes of that run (found by name under the site's output
+root) and writes its report into the run folder (see [`docs/trigger_timing.md`](../../docs/trigger_timing.md),
+section 9).

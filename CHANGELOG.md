@@ -1,5 +1,22 @@
 # Changes
 
+## 2026-11-11 — Photodiode measurement script
+
+- New `analyze_aot_ephys_photodiode(recording, sub, ses, run[, rec])` for the
+  physical timing check. The run is named as for `run_aot_ephys` and its
+  output folder found under the site's output root (newest date unless
+  `'Date'`), or given as a folder path. From one recording of the trigger
+  output and a photodiode over the patch (WAV, CSV/TSV or a struct), it
+  detects the trigger pulses,
+  matches them to the run's logged pulses (clock offset and drift fitted;
+  missing, extra and ambiguous pulses listed), checks polarity and amplitude
+  class, pairs each movie onset with the rising edge of its flash, and
+  prints a `PHOTODIODE TIMING` block: median, SD, range, P95 and drift of
+  trigger edge − photodiode edge, and how long after the logged Flip time
+  the light appeared. It writes `<run>_photodiode_onsets.tsv`,
+  `<run>_photodiode.json` and `<run>_photodiode.pdf` into the run folder.
+  Unpaired onsets stay unknown. See `docs/trigger_timing.md`, section 9.
+
 ## 2026-11-03 — Memory performance after the run
 
 - A memory run now prints the participant's performance when it ends (also

@@ -276,7 +276,34 @@ To know when the stimulus appeared relative to the trigger in your recording:
    a photodiode over it.
 2. Record the photodiode and the trigger output on two channels of the
    **same** recording system.
-3. For each onset, compute trigger edge − photodiode edge.
+3. Save both channels (a two-channel WAV, or a CSV/TSV with one column per
+   channel and a time column) and let the script pair them with the run's
+   markers:
+
+   ```matlab
+   report = analyze_aot_ephys_photodiode('C:\path\to\recording.wav', 1,1,1,1);
+   ```
+
+   The run is named as for `run_aot_ephys` (subject, session, run and the
+   optional recording number; `'Task','practice'` for a practice run), and
+   its output folder is found under the site's `paths.output_root`, on the
+   newest date unless `'Date','yyyy-mm-dd'` picks one. The folder path
+   itself (for example the value `run_aot_ephys` returned) works too, so the
+   analysis can run in a later MATLAB session. The script detects the
+   recorded trigger pulses, matches them to the run's logged pulses (the clock
+   offset and drift are fitted; missing, extra and ambiguous pulses are
+   listed, never guessed), pairs every movie onset with the rising edge of
+   its flash and prints a `PHOTODIODE TIMING` block: median, SD, range, P95
+   and drift of trigger edge − photodiode edge, in ms and in refreshes, plus
+   how long after the logged Flip time the light appeared. It writes
+   `<run>_photodiode_onsets.tsv`, `<run>_photodiode.json` and
+   `<run>_photodiode.pdf` into the run folder. Options: `'Invert',true` for
+   a photodiode whose signal drops when lit; `'PhotodiodeChannel'` and
+   `'TriggerChannel'` (WAV channels or text columns, default 1 and 2);
+   `'SampleRate'` or `'TimeColumn'` for text files; `'Window'` (pairing
+   window around each pulse, default 0.1 s). A recording loaded into MATLAB
+   can be passed as a struct with `photodiode`, `trigger` and
+   `sample_rate_hz`.
 
 If that difference is constant, use the triggers recorded in your
 electrophysiology data and correct every onset by this one constant. On the
@@ -333,9 +360,10 @@ photodiode can.
 3. Run once with `display.steady_flip: false` and once with `true`, as
    separate recordings (use another run or recording number, or Overwrite).
    Check `display_timing.onset_flip_mode` in each manifest.
-4. For every movie onset, compute trigger edge − photodiode edge. Compare the
-   spread (SD, range, outliers) between the modes, and keep the mode with the
-   smaller spread. Its median is the constant to correct in analysis.
+4. Run `analyze_aot_ephys_photodiode` on each recording (section 9) and
+   compare the spread (SD, range, outliers) of trigger edge − photodiode edge
+   between the modes; keep the mode with the smaller spread. Its median is
+   the constant to correct in analysis.
 
 ## Code references
 

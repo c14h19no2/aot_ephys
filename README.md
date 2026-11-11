@@ -92,6 +92,10 @@ Flip 时间轴提前预约，与画面 onset 保持固定关系。固定注视�
 - Intel 集成显卡在 Windows 上通常强制三缓冲（PTB 启动画面左右抖动即为迹象），实际显示可能比
   Flip 时间戳晚约一帧。正式采集前须用光电二极管与 trigger 在同一采集时钟上记录，确认延迟恒定，
   见 [硬件验证](docs/hardware_validation.md)。
+- 记录好两路信号后，运行 `analyze_aot_ephys_photodiode(录音文件, 被试, session, run[, 记录编号])`
+  （与 `run_aot_ephys` 相同的编号，按名称在输出目录中找到该 run，最近日期优先；也可直接给输出文件夹）：自动把实测
+  trigger 脉冲与光电二极管亮起配对，在命令行给出 trigger − 光电边沿的中位数、SD、范围和漂移，
+  并把逐 trial 的 TSV、JSON 和 PDF 写入该 run 的输出文件夹（见 [docs/trigger_timing.md](docs/trigger_timing.md) 第 9 节）。
 
 每次运行生成的 `*_trigger_offsets.pdf` 比较的是两个软件估计时间（音频开始 − 画面 Flip），
 不是物理延迟；如何读这份 PDF 见 [docs/trigger_timing.md](docs/trigger_timing.md)。
@@ -112,6 +116,7 @@ results = run_tests('integration');  % 合成视频测试，需要 FFmpeg／ffpr
 ```text
 run_aot_ephys.m        正式入口
 verify_aot_ephys_media.m  实验外核对原视频／播放副本与映射的 SHA-256
+analyze_aot_ephys_photodiode.m  实验外配对实测 trigger 脉冲与光电二极管亮起
 +ephys/                会话、播放、trigger、日志、QC 和工具函数
 config/                通用配置、模板和保存的日程
 assets/triggers/       原始 WAV

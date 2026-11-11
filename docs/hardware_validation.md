@@ -104,6 +104,18 @@ clock relation; a fit to the same TTL requests cannot separately establish its
 constant latency. Until those recordings exist, physical display/TTL latency
 and jitter remain **unmeasured**.
 
+`analyze_aot_ephys_photodiode(recording, sub, ses, run)` does this pairing
+for a two-channel recording of one run, found by name under the site's output
+root (see [trigger_timing.md](trigger_timing.md), section 9): it detects the
+recorded pulses, matches them to the run's logged
+pulses with a fitted clock offset and drift, checks each pulse's polarity and
+amplitude class against the logged waveform, pairs every movie onset with the
+rising edge of its flash within a window, and reports missing, extra and
+ambiguous pulses and flashes as issues instead of pairing by row number.
+It prints the summary, and saves a per-onset TSV, a JSON report and a PDF in
+the run folder. The optical edge is the midpoint between the measured dark
+and lit levels (or a given `'PhotodiodeThreshold'`).
+
 To repeat the software display preflight on an acquisition computer:
 
 ```matlab
