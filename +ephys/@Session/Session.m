@@ -34,6 +34,9 @@ classdef Session < handle
         RefreshGuard = struct() % Initial-fixation refresh check; see checkRefreshGuard.
         VBLDuration = 0 % PTB blanking correction for predicted onsets, fixed at open.
         Fixation = struct() % Pixel geometry and texture from ephys.fixationGeometry, set at open.
+        BlankStandIn = "" % Movie played hidden in blanks and before trial 1 (ephys.blankStandIn).
+        HiddenPlayer = [] % That movie while it plays hidden on fixation frames (initial fixation).
+        HiddenRect = [] % Its destination rectangle.
         LastVBL = NaN
         NextTrialOnset = NaN
         SavedSkipSync = []
@@ -343,11 +346,14 @@ classdef Session < handle
 
         function [kind,diode] = onsetFrameKind(obj,phase)
             % A video onset shows its first frame; other boundaries show fixation.
+            % A blank with a hidden stand-in movie draws it under the background.
             kind = "fixation";
             diode = "off";
             if phase == "video"
                 kind = "video";
                 if obj.Config.photodiode.enabled, diode = "on"; end
+            elseif phase == "blank" && strlength(obj.BlankStandIn)>0
+                kind = "hidden_video";
             end
         end
 
@@ -453,32 +459,71 @@ classdef Session < handle
 
         row = fixationRefresh(obj,ctx,phase,n,anchor,phaseEnd,previousIndex)
 
-        function repeatVideo(obj,ctx,onsetFlip,duration)
+        function repeatVideo(obj,ctx,onsetFlip,duration,phase)
+            % phase "blank" plays the hidden stand-in movie (ephys.blankStandIn).
+            if nargin<5, phase = "video"; end
             phaseEnd = onsetFlip.stimulus_onset_getsecs+duration;
             flipNumber = 1;
             while obj.LastVBL+1.5*obj.IFI < phaseEnd
                 flipNumber = flipNumber+1;
-                obj.videoFlip(ctx,flipNumber,NaN);
-                obj.checkQuit(ctx,"video");
+                obj.videoFlip(ctx,flipNumber,NaN,phase);
+                obj.checkQuit(ctx,phase);
             end
         end
 
-        function row = videoFlip(obj,ctx,flipNumber,plannedOnset)
+        function startHiddenMovie(obj,ctx,phase)
+            % Hidden movie before trial 1: start occurrence 0 (loaded at
+            % startup, or now) to play hidden on the following fixation frames.
+            c = obj.Config;
+            obj.HiddenPlayer = obj.MovieCache.prepare(0,c.protocol.video_duration_s, ...
+                @() obj.checkQuit(ctx,phase));
+            selected = string({obj.Inventory.name}) == obj.BlankStandIn;
+            obj.HiddenRect = obj.Inventory(selected).display_rect_px;
+            obj.HiddenPlayer.start(obj.LastVBL);
+            event = obj.Log.event(ctx,"hidden_movie_start",phase,GetSecs,[]);
+            event.detail = "Hidden blank movie: "+obj.BlankStandIn;
+            obj.Log.updateLastEvent(event);
+        end
+
+        function stopHiddenMovie(obj,ctx,phase)
+            if isempty(obj.HiddenPlayer), return; end
+            obj.HiddenPlayer = [];
+            obj.HiddenRect = [];
+            obj.MovieCache.release(0);   % stops and closes the movie
+            event = obj.Log.event(ctx,"hidden_movie_end",phase,GetSecs,[]);
+            event.detail = "Hidden blank movie: "+obj.BlankStandIn;
+            obj.Log.updateLastEvent(event);
+        end
+
+        function row = videoFlip(obj,ctx,flipNumber,plannedOnset,phase)
+            if nargin<5, phase = "video"; end
+            kind = "video";
             photodiodeState = "off";
-            if obj.Config.photodiode.enabled
+            if phase == "blank"
+                kind = "hidden_video";   % the photodiode stays dark, as at a blank
+            elseif obj.Config.photodiode.enabled
                 photodiodeState = "on";
             end
-            frame = obj.drawFrame("video",photodiodeState);
-            row = obj.flip(ctx,"video",flipNumber,frame,photodiodeState,plannedOnset);
+            frame = obj.drawFrame(kind,photodiodeState);
+            row = obj.flip(ctx,phase,flipNumber,frame,photodiodeState,plannedOnset);
         end
 
         function frame = drawFrame(obj,kind,photodiodeState)
             background = cell2mat(obj.Config.stimulus.background_rgb255);
             Screen('FillRect',obj.Window,background);
             frame = ephys.noFrame("fixation");
-            if kind == "video"
+            if kind == "video" || kind == "hidden_video"
                 obj.Player.draw(obj.MovieDestinationRect,max(obj.LastVBL+obj.IFI,GetSecs));
                 frame = obj.Player.info();
+                if kind == "hidden_video"
+                    % The hidden movie was drawn; the screen shows the blank.
+                    Screen('FillRect',obj.Window,background);
+                end
+            elseif ~isempty(obj.HiddenPlayer)
+                % Hidden movie before trial 1: decode and
+                % draw the movie, then cover it with the background.
+                obj.HiddenPlayer.draw(obj.HiddenRect,max(obj.LastVBL+obj.IFI,GetSecs));
+                Screen('FillRect',obj.Window,background);
             end
             ephys.drawFixation(obj.Window,obj.Fixation);
             ephys.drawPhotodiode(obj.Window,obj.Config,photodiodeState);

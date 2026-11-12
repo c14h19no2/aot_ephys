@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-11-12 — Hidden movie in blanks and before trial 1
+
+- Design change for the video task with native playback: every blank
+  trial loads, decodes and draws the run's first scheduled movie like a
+  video trial, and the end of the initial fixation does the same before
+  trial 1 (one video duration, ending one post-fixation before the baseline
+  ends). The background is painted over the movie before each Flip, so the
+  screen and the photodiode show a normal blank or fixation. Blanks also
+  load the next movie during their pre-fixation, like video trials. There
+  is no setting for it. Blank identity, triggers, the schedule, trial counts
+  and durations are unchanged.
+- Why: on the Windows test laptop, a video onset that followed several
+  seconds without movie playback (the first video after a blank, and
+  sometimes trial 1) lit up about one refresh sooner after its Flip than the
+  other videos, while triggers and Flips stayed on plan. Giving every video
+  trial the same movie loading, and changing the screen on every fixation
+  frame (a temporary corner-square test), did not remove the difference.
+  With the hidden movie in blanks, the first videos after blanks lit up
+  23.0 ms after their Flip, the same as the other videos (10.5 ms without).
+- Logs: blank frames carry the hidden movie's frame details, the blank's
+  preparation and onset events name it, the initial fixation's
+  `hidden_movie_start`/`hidden_movie_end` events mark its playback, and the
+  manifest's `display_timing.hidden_blank_movie` records it.
+
 ## 2026-11-11 — Serial (COM port) trigger backend
 
 - `markers.backend: serial` sends one code byte per event to

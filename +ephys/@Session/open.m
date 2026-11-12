@@ -100,6 +100,13 @@ function open(obj)
         obj.MovieCache = ephys.PreparedMovieCache(obj.Window,c.playback, ...
             obj.Inventory,fullfile(obj.OutputDir,'frame_maps'));
     end
+    % Blanks and the end of the initial fixation play this movie hidden under
+    % the background (native video task; see ephys.blankStandIn).
+    obj.BlankStandIn = ephys.blankStandIn(c);
+    obj.DisplayTiming.hidden_blank_movie = obj.BlankStandIn;
+    if strlength(obj.BlankStandIn)>0
+        obj.MovieCache.useBlankStandIn(obj.BlankStandIn);
+    end
     if ~c.debug_simulated_input_only
         KbName('UnifyKeyNames');
         keys = {c.input.instruction_continue_key, ...

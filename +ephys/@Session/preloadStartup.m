@@ -20,6 +20,15 @@ function preloadStartup(obj)
     names = unique(c.schedule(c.schedule ~= "blank"),'stable');
     if native
         names = c.schedule(occurrences);
+        if strlength(obj.BlankStandIn)>0
+            % Blanks load their hidden stand-in like videos, and occurrence 0,
+            % the initial fixation's hidden movie, comes first.
+            occurrences = 1:numel(c.schedule);
+            if c.protocol.video_initial_fixation_s>0
+                occurrences = [0 occurrences];
+            end
+            names = arrayfun(@(t) obj.MovieCache.movieFor(t),occurrences);
+        end
     end
     count = min(numel(names),c.playback.startup_preload_movies);
     if count == 0

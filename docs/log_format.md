@@ -15,6 +15,9 @@
 
 `movie_preparation_start/end` 记录当前项获取句柄；`cache_hit` 表示已提前准备。
 `native_lookahead_start/ready` 记录下一视频在当前预注视阶段的提前准备及截止时间。
+原生播放的视频任务中，空白 trial 像视频 trial 一样准备并隐藏播放本 run 的第一个视频（背景色覆盖，屏幕仍为空白），
+并在预注视阶段准备下一个视频；其 `movie_preparation_end` 与 `blank_onset` 事件注明 "Hidden blank movie"。
+初始注视末尾的隐藏播放由 `hidden_movie_start`／`hidden_movie_end` 事件标记（启动时与第 1 个视频一起准备）。
 manifest 的 `native_trials` 保存每次呈现的解码 PTS、推定源帧顺序、跳过编号和最大取帧耗时。
 其中 `qc_issues` 保存异常类型、期望值与实际值，`preparation_overrun_s` 保存加载晚到秒数。
 中止时仍打开的当前／下一句柄保存到 `native_pending_trials`，可区分已呈现部分与仅提前准备的素材。

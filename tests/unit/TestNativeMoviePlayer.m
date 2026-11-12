@@ -79,7 +79,10 @@ classdef TestNativeMoviePlayer < matlab.unittest.TestCase
             tc.verifyTrue(isnan(pending(2).first_flip_getsecs));
             tc.verifyEqual(pending(2).decoded_source_indices,0);
             queue.release(1);
-            tc.verifyEqual(queue.nextToPrepare(2),4);
+            % The blank trial 2 loads nothing; trial 3 then loads trial 4,
+            % as every video trial loads the next video.
+            tc.verifyEmpty(queue.nextToPrepare(2));
+            tc.verifyEqual(queue.nextToPrepare(3),4);
             [repeat,hit]=queue.prepare(3,.1); tc.verifyTrue(hit);
             tc.verifyEqual(repeat.info().source_frame_index,0);
             tc.verifyEqual(queue.TextureBytes,48);
@@ -89,6 +92,76 @@ classdef TestNativeMoviePlayer < matlab.unittest.TestCase
             pending=queue.snapshot(); tc.verifyEqual(pending(2).preparation_overrun_s,1);
             function value=factory(~)
                 created=created+1;
+                [value,~,~]=TestNativeMoviePlayer.fixture([0 .04 .08],false);
+            end
+        end
+        function everyVideoTrialLoadsTheNextVideoAndBlanksLoadNothing(tc)
+            % Without a stand-in, as videoTrial drives the queue: the startup preload takes
+            % the first two videos; each trial plays its own movie, loads
+            % during its pre-fixation, and releases its movie at the offset.
+            [p,~,guard]=TestNativeMoviePlayer.fixture([0 .04 .08]); %#ok<ASGLU>
+            names=["a.mp4","b.mp4","c.mp4","d.mp4","e.mp4"];
+            media=struct('name',num2cell(names),'native_map',{p.Map});
+            playback=struct('max_texture_bytes',96);
+            schedule=["a.mp4","b.mp4","blank","c.mp4","blank","blank","d.mp4","e.mp4","blank"];
+            queue=ephys.NativeMovieQueue(1,playback,media,schedule,@factory);
+            cleanup=onCleanup(@() queue.close()); %#ok<NASGU>
+            queue.preload(1,.1); queue.preload(2,.1);
+            loads=zeros(1,numel(schedule));
+            for t=1:numel(schedule)
+                isVideo=schedule(t)~="blank";
+                if isVideo
+                    [~,hit]=queue.prepare(t,.1);
+                    tc.verifyTrue(hit,sprintf('trial %d was not loaded ahead',t));
+                end
+                next=queue.nextToPrepare(t);
+                if ~isempty(next)
+                    loads(t)=next; tc.verifyTrue(queue.preload(next,.1));
+                end
+                if isVideo, queue.release(t); end
+            end
+            % Trial 1 follows the startup preload; trial 8 is the last video.
+            tc.verifyEqual(loads,[0 4 0 7 0 0 8 0 0]);
+            function value=factory(~)
+                [value,~,~]=TestNativeMoviePlayer.fixture([0 .04 .08],false);
+            end
+        end
+        function blankStandInMakesBlanksLoadAndPlayLikeVideos(tc)
+            % With the hidden stand-in movie (the design for native runs),
+            % blanks load, play and release it, and every trial loads the next.
+            [p,~,guard]=TestNativeMoviePlayer.fixture([0 .04 .08]); %#ok<ASGLU>
+            names=["a.mp4","b.mp4","c.mp4","d.mp4","e.mp4"];
+            media=struct('name',num2cell(names),'native_map',{p.Map});
+            playback=struct('max_texture_bytes',96);
+            schedule=["a.mp4","b.mp4","blank","c.mp4","blank","blank","d.mp4","e.mp4","blank"];
+            queue=ephys.NativeMovieQueue(1,playback,media,schedule,@factory);
+            cleanup=onCleanup(@() queue.close()); %#ok<NASGU>
+            tc.verifyError(@() queue.useBlankStandIn("missing.mp4"),'ephys:NativeMap');
+            tc.verifyEqual(queue.movieFor(3),"blank");
+            tc.verifyEqual(queue.movieFor(0),"blank");
+            queue.useBlankStandIn("a.mp4");
+            tc.verifyEqual(queue.movieFor(3),"a.mp4");
+            tc.verifyEqual(queue.movieFor(4),"c.mp4");
+            % Occurrence 0 is the initial fixation's hidden movie: loaded at
+            % startup with trial 1, released at the end of the baseline.
+            tc.verifyEqual(queue.movieFor(0),"a.mp4");
+            queue.preload(0,.1); queue.preload(1,.1);
+            tc.verifyEmpty(queue.nextToPrepare(1));   % full until it is released
+            [~,hit]=queue.prepare(0,.1); tc.verifyTrue(hit);
+            queue.release(0);
+            loads=zeros(1,numel(schedule));
+            for t=1:numel(schedule)
+                [~,hit]=queue.prepare(t,.1);
+                tc.verifyTrue(hit,sprintf('trial %d was not loaded ahead',t));
+                next=queue.nextToPrepare(t);
+                if ~isempty(next)
+                    loads(t)=next; tc.verifyTrue(queue.preload(next,.1));
+                end
+                queue.release(t);
+            end
+            tc.verifyEqual(loads,[2 3 4 5 6 7 8 9 0]);
+            tc.verifyEmpty(queue.snapshot());
+            function value=factory(~)
                 [value,~,~]=TestNativeMoviePlayer.fixture([0 .04 .08],false);
             end
         end

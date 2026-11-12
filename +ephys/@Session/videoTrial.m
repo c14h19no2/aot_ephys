@@ -9,6 +9,9 @@ function videoTrial(obj,trialNr,movieName,preparedContext)
     obj.CurrentContext = context;
     config = obj.Config;
     isBlank = movieName == "blank";
+    % The blank plays a movie hidden (ephys.blankStandIn)
+    % under the background, with a video trial's decoding and drawing work.
+    hidden = isBlank && strlength(obj.BlankStandIn)>0;
     preFixationDuration = config.protocol.video_pre_fixation_s;
     plannedVideoOnset = NaN;
     % Pre-fixation: finish lookahead and reference Flips before drawing onset.
@@ -79,6 +82,10 @@ function videoTrial(obj,trialNr,movieName,preparedContext)
             event.marker_event_id = onsetMarker.event_id;
         end
         event.planned_onset_getsecs = plannedVideoOnset;
+        if hidden
+            obj.Player.start(onsetFlip.stimulus_onset_getsecs);
+            event.detail = "Hidden blank movie: "+obj.BlankStandIn;
+        end
         obj.Log.updateLastEvent(event);
     else
         obj.Player.start(onsetFlip.stimulus_onset_getsecs);
@@ -113,7 +120,9 @@ function videoTrial(obj,trialNr,movieName,preparedContext)
         end
         [offsetMarker,plannedVideoOffset] = obj.reserveMarker(eventType,context,plannedVideoOffset);
     end
-    if isBlank
+    if hidden
+        obj.repeatVideo(context,onsetFlip,config.protocol.video_duration_s,"blank");
+    elseif isBlank
         obj.repeatFixation(context,"blank",onsetFlip,config.protocol.video_duration_s);
     else
         obj.repeatVideo(context,onsetFlip,config.protocol.video_duration_s);
@@ -142,6 +151,10 @@ function videoTrial(obj,trialNr,movieName,preparedContext)
             obj.NativeTrials = [obj.NativeTrials;value];
         end
     else
+        if hidden
+            obj.Player.stop();
+            obj.MovieCache.release(trialNr);
+        end
         event = obj.Log.event(context,"blank_offset","post_fixation", ...
             offsetFlip.stimulus_onset_getsecs,offsetFlip);
         if ~isempty(offsetMarker)

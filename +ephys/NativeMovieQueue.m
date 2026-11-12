@@ -8,6 +8,7 @@ classdef NativeMovieQueue < handle
         Entries=struct('trial_nr',{},'player',{},'bytes',{})
         TextureBytes=0
         FactoryFcn
+        BlankStandIn="" % movie played hidden in blank trials
     end
     methods
         function obj=NativeMovieQueue(window,playback,inventory,schedule,factoryFcn)
@@ -18,6 +19,26 @@ classdef NativeMovieQueue < handle
             end
             obj.FactoryFcn=factoryFcn;
         end
+        function useBlankStandIn(obj,name)
+            % Hidden movie (ephys.blankStandIn): blank trials load and
+            % play this scheduled movie, which the Session hides.
+            name=string(name);
+            assert(strlength(name)==0||any(string({obj.Inventory.name})==name), ...
+                'ephys:NativeMap','The blank stand-in movie is absent from preflight.');
+            obj.BlankStandIn=name;
+        end
+        function name=movieFor(obj,trialNr)
+            % The movie a trial plays: its scheduled movie, the stand-in for a
+            % blank when one is set, otherwise "blank". Occurrence 0 is the
+            % initial fixation, which plays only the stand-in.
+            if trialNr==0
+                name="blank";
+                if strlength(obj.BlankStandIn)>0, name=obj.BlankStandIn; end
+                return;
+            end
+            name=string(obj.Schedule(trialNr));
+            if name=="blank"&&strlength(obj.BlankStandIn)>0, name=obj.BlankStandIn; end
+        end
         function yes=contains(obj,trialNr)
             yes=any([obj.Entries.trial_nr]==trialNr);
         end
@@ -26,7 +47,7 @@ classdef NativeMovieQueue < handle
             if nargin<5, deadline=Inf; end
             if obj.contains(trialNr), loaded=true; return; end
             if numel(obj.Entries)>=2, loaded=false; return; end
-            name=obj.Schedule(trialNr);
+            name=obj.movieFor(trialNr);
             selected=string({obj.Inventory.name})==name;
             assert(sum(selected)==1,'ephys:NativeMap','Native movie absent from preflight.');
             map=obj.Inventory(selected).native_map;
@@ -61,9 +82,19 @@ classdef NativeMovieQueue < handle
             player=obj.Entries([obj.Entries.trial_nr]==trialNr).player;
         end
         function nr=nextToPrepare(obj,currentNr)
+            % The movie to load during trial currentNr's pre-fixation. A blank
+            % trial loads nothing: the next video is already loaded, so the
+            % blank would load the one after it and leave the trial after the
+            % blank without a load. This way every video trial after the first
+            % does the same loading work before its onset. With a blank
+            % stand-in movie, blanks are loaded and load like videos.
             nr=[];
             if numel(obj.Entries)>=2, return; end
-            candidates=find((1:numel(obj.Schedule))>currentNr & obj.Schedule(:)'~="blank");
+            playable=arrayfun(@(t) obj.movieFor(t)~="blank",1:numel(obj.Schedule));
+            if currentNr>=1&&currentNr<=numel(obj.Schedule)&&~playable(currentNr)
+                return;
+            end
+            candidates=find((1:numel(obj.Schedule))>currentNr & playable);
             for candidate=candidates
                 if ~obj.contains(candidate), nr=candidate; return; end
             end

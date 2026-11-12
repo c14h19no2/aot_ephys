@@ -380,6 +380,43 @@ photodiode can.
    between the modes; keep the mode with the smaller spread. Its median is
    the constant to correct in analysis.
 
+### The first video after a blank (Windows test laptop)
+
+On the Windows test laptop the first video after a blank (and trial 1)
+lit up with a different delay after its Flip than the other videos, by a
+few milliseconds or by a whole refresh, while the triggers and Flips
+themselves stayed on plan. Before those onsets the screen shows unchanged
+fixation for about 4.6 s (1.1 s before other videos). Giving every video
+trial the same movie loading did not remove the difference.
+
+Unchanged screen content is not the cause either: in a test run a small
+corner square changed slightly on every fixation frame, so the picture never
+stayed the same, and the first videos after blanks still lit up a refresh
+sooner than the others. That test setting has since been removed.
+
+The remaining difference was movie playback: before other videos a movie
+was playing until about 1.1 s earlier, before the first video after a blank
+none for about 4.6 s. So the video task (native playback) plays a movie
+hidden whenever the screen shows a blank: every blank trial loads the run's
+first scheduled movie like a video trial (startup preload and lookahead
+included), starts it at the blank onset, decodes and draws it on every
+refresh of the blank, and fills the window with the background before the
+fixation is drawn, so the screen and the photodiode show a normal blank. It
+stops and is released at the blank offset. The initial fixation plays the
+same movie hidden for one video duration, ending one post-fixation before
+the baseline ends, so trial 1 also follows recent playback; its
+`hidden_movie_start` and `hidden_movie_end` events mark it. This is part of
+the design and has no setting. Triggers, blank identity and the schedule are
+unchanged; the blank's flip rows carry the hidden movie's frame details, its
+preparation and onset events name the movie, and
+`display_timing.hidden_blank_movie` in the manifest records it.
+
+On the Windows test laptop, with the hidden movie in blanks, the first
+videos after blanks lit up 23.0 ms after their Flip, the same as the other
+videos (10.5 ms without it, in the run before). On another computer, the
+photodiode check in section 9 shows whether trial 1 and the first videos
+after blanks match the other videos.
+
 ## 11. Serial (COM port) triggers
 
 With `markers.backend: serial` the run sends one code byte per event to the

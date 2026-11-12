@@ -30,6 +30,21 @@ function runFixation(obj,phase,duration)
         obj.checkQuit(ctx,phase);
         [offsetFlip,endMarker,plannedBaselineOffset] = obj.onsetFlip( ...
             ctx,phase+"_end","run_end",plannedBaselineOffset);
+    elseif phase == "initial_fixation" && strlength(obj.BlankStandIn)>0
+        % Hidden movie (ephys.blankStandIn): trial 1 follows recent movie
+        % playback like every other video. The hidden movie plays for one
+        % video duration, ending one post-fixation before the baseline ends,
+        % as a movie ends that long before the next trial starts.
+        c = obj.Config;
+        playEnd = max(0,duration-c.protocol.video_post_fixation_s);
+        playStart = max(0,playEnd-c.protocol.video_duration_s);
+        obj.checkQuit(ctx,phase);
+        obj.repeatFixation(ctx,phase,onsetFlip,playStart);
+        obj.startHiddenMovie(ctx,phase);
+        obj.repeatFixation(ctx,phase,onsetFlip,playEnd);
+        obj.stopHiddenMovie(ctx,phase);
+        obj.repeatFixation(ctx,phase,onsetFlip,duration);
+        offsetFlip = obj.fixationFlip(ctx,phase+"_end",1,plannedBaselineOffset,"off");
     else
         obj.checkQuit(ctx,phase);
         obj.repeatFixation(ctx,phase,onsetFlip,duration);

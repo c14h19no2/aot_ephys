@@ -1,7 +1,13 @@
 function prepareVideo(obj,ctx,name)
 %PREPAREVIDEO Select this occurrence and hold its first texture for onset.
+% A blank trial prepares the stand-in movie that plays hidden under the
+% background (ephys.blankStandIn); without one it prepares nothing.
     obj.CurrentContext = ctx;
     c = obj.Config;
+    hidden = name == "blank" && strlength(obj.BlankStandIn)>0;
+    if hidden
+        name = obj.BlankStandIn;
+    end
     if name ~= "blank"
         moviePath = fullfile(string(c.paths.video_root),name);
         obj.Log.event(ctx,"movie_preparation_start","preparation",GetSecs,[]);
@@ -22,6 +28,9 @@ function prepareVideo(obj,ctx,name)
         first = obj.Player.info();
         ev.detail = ev.status+": "+string(obj.Player.Map.frame_count)+ ...
             " mapped source frames; held texture source index: "+string(first.source_frame_index);
+        if hidden
+            ev.detail = "Hidden blank movie: "+name+"; "+ev.detail;
+        end
         obj.Log.updateLastEvent(ev);
     end
 end
