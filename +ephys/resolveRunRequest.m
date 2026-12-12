@@ -23,6 +23,8 @@ addParameter(parser,'Schedule',"",@(x) ischar(x)||isstring(x));
 addParameter(parser,'SubjectMap',"",@(x) ischar(x)||isstring(x));
 addParameter(parser,'Answers',"",@(x) ischar(x)||isstring(x));
 addParameter(parser,'Overwrite',false,@(x) islogical(x)&&isscalar(x));
+% Eye-to-screen distance in cm for this run; [] uses the YAML (default 60).
+addParameter(parser,'ViewingDistance',[],@(x) isempty(x)||(isnumeric(x)&&isscalar(x)));
 addParameter(parser,'Debug',false,@(x) islogical(x)&&isscalar(x));
 addParameter(parser,'DebugSkipSyncTests',false,@(x) islogical(x)&&isscalar(x));
 addParameter(parser,'DebugSimulatedInputOnly',false,@(x) islogical(x)&&isscalar(x));

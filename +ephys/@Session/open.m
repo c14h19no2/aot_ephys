@@ -78,6 +78,12 @@ function open(obj)
             1/obj.IFI,c.display.expected_refresh_hz);
     end
     HideCursor;
+    viewing = ephys.viewingDistance(c);
+    if viewing.fixed && viewing.status == "no_screen_size"
+        warning('ephys:ScreenSize', ...
+            ['display.viewing_distance_cm is %g cm but display.screen_size_cm is not set in %s: ' ...
+            'the movie fills the window instead.'],viewing.distance_cm,char(string(c.site_path)));
+    end
     % Fixation overlay: degrees converted to pixels for this window, and its
     % surround and dot textures made once, outside the presentation loop.
     obj.Fixation = ephys.fixationGeometry(c);

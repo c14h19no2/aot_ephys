@@ -7,13 +7,18 @@ classdef TestTriggerLifecycle < matlab.unittest.TestCase
             output=ephys.TriggerOutput(c.markers,backend,20,@() clock('now'));
             cleanup=onCleanup(@() delete(output)); %#ok<NASGU>
             output.open();
-            types=["video_onset","video_offset","video_onset","video_offset","blank_onset","blank_offset"];
-            files=["0001_fw.mp4","0001_fw.mp4","0001_rv.mp4","0001_rv.mp4","blank","blank"];
+            % Movie and blank onsets share TrigP16; both judgment directions
+            % share TrigN16, and the key keeps the direction.
+            types=["video_onset","video_response","video_onset","video_response","blank_onset"];
+            files=["0001_fw.mp4","0001_fw.mp4","0001_rv.mp4","0001_rv.mp4","blank"];
+            directions=["","forward","","backward",""];
             for k=1:numel(types)
                 ctx=ephys.context("video",k,files(k));
-                row=output.emit(types(k),ctx,struct('seq',k,'stimulus',clock('now')),NaN,"");
+                flip=struct('seq',k,'stimulus',clock('now'));
+                if types(k)=="video_response", flip=[]; end
+                row=output.emit(types(k),ctx,flip,NaN,directions(k));
                 key="video_onset"; wave="TrigP16.wav";
-                if mod(k,2)==0, key="video_offset"; wave="TrigN16.wav"; end
+                if types(k)=="video_response", key="video_response_"+directions(k); wave="TrigN16.wav"; end
                 tc.verifyEqual(row.trigger_key,key);
                 tc.verifyEqual(row.waveform_file,wave);
                 tc.verifyEqual(row.event_type,types(k));

@@ -45,7 +45,8 @@ protocol:
   video_final_fixation_s: 5
   video_pre_fixation_s: 1.0
   video_duration_s: 2.5
-  video_post_fixation_s: 0.1
+  video_response_s: 1.5
+  video_post_fixation_s: 0.2
 ```
 
 本地 `site.local.yml` 的 `protocol` 只保留 `approved_for_acquisition: True`；时长从公共配置继承。这个批准标记决定是否允许非 Debug 运行，它本身不提供真实 TTL 或物理时序验证。
@@ -60,39 +61,40 @@ protocol:
 | `protocol.video_final_fixation_s` | 当前 5；正常结束后的注视基线，0 禁用，以公共 YAML 为准。 |
 | `protocol.video_pre_fixation_s` | 1.0；每个视频／blank 项前的注视。 |
 | `protocol.video_duration_s` | 2.5；每个视频／blank 项的时长。 |
-| `protocol.video_post_fixation_s` | 0.1；每项结束后的注视。 |
+| `protocol.video_response_s` | 1.5；每个视频／blank 结束后的反应阶段（注视点），之后才是后注视。0 表示没有反应阶段。 |
+| `protocol.video_post_fixation_s` | 0.2；反应阶段之后、下一项之前的注视；视频未作答时此阶段显示红色反馈点。 |
 | `input.instruction_continue_key` | `space`；指导语继续键。 |
 | `input.memory_yes_key` / `memory_no_key` | `j` / `k`；见过／没见过。 |
+| `input.video_forward_key` / `video_backward_key` | `RightArrow` / `LeftArrow`（KbName 键名）；视频任务中判断正放／倒放。视频 onset 至反应阶段结束（`video_duration_s` + `video_response_s`）为回答窗口，窗口内的每次按键都发送反应 trigger，第一次为该视频的回答；blank 也有同样的回答窗口，其中的按键记录并发送 trigger，但不计分；窗口外的按键只记录，不发送 trigger。指导语自动显示所设按键。所有按键须互不相同。 |
 | `input.quit_key` | `q`；中止键。 |
 | `instructions.video` / `instructions.memory` | 对应任务的指导语。 |
 | `instructions.text_height_px` | 指导语字体尺寸。 |
 | `stimulus.movie_canvas_px` | 兼容旧 site 配置保留；当前显示尺寸由窗口和素材实际宽高决定，该字段不再限制显示区域。 |
-| `stimulus.movie_scale` | 相对于完整适配窗口后的额外缩放，范围 `(0,1]`；默认 `1` 使一组对边贴齐窗口，小于 `1` 会进一步缩小。注视点始终在窗口中心。 |
+| `stimulus.movie_scale` | 相对于影片区域的额外缩放，范围 `(0,1]`；默认 `1` 使影片占满影片区域（60 cm 处的目标视角；未设观看距离时为整个窗口），小于 `1` 会进一步缩小。注视点始终在窗口中心。 |
 | `stimulus.background_rgb255` | 背景颜色，目前 `[128,128,128]`。 |
-| `stimulus.target_size_deg` | 影片应占的视角 `[宽, 高]`（度），默认 `[14.42, 8.14]`；与 `display.screen_size_cm` 一起用于计算观看距离。`null` 时不计算。 |
+| `stimulus.target_size_deg` | 影片在 `display.viewing_distance_cm` 处所占的视角 `[宽, 高]`（度），默认 `[14.42, 8.14]`。 |
 | `task.name` / `task.memory_variant` | 任务与记忆版本标签；运行时根据所选记忆日程更新版本。 |
 
-视频和记忆图片均完整显示，按素材真实宽高比等比缩放并居中，外围使用
-`stimulus.background_rgb255` 灰色背景。缩放比例为
-`min(窗口宽 / 素材宽, 窗口高 / 素材高) × movie_scale`，适用于不同分辨率和横竖素材。
-默认 `movie_scale: 1` 时，一组对边贴齐窗口，只在另一方向出现必要的灰边；
-窗口与素材宽高比相同时没有灰边。
-例如当前 1440 × 900 窗口中，1920 × 1080 影片显示为 **1440 × 810**：
-左右贴齐窗口，上下各留 45 像素。切换为 1920 × 1080 窗口时，影片完整铺满窗口。
-进一步缩小 `movie_scale` 时仍保持居中，此时可能在四边留白。
+**观看距离与影片大小。** 受试者眼睛到屏幕的距离固定为 `display.viewing_distance_cm`（默认 60 cm）。
+影片区域为 `stimulus.target_size_deg`（默认 14.42° × 8.14°）在该距离处所占的大小：每个方向
+`2 × 距离 × tan(视角 / 2)` 厘米，即 60 cm 处 15.18 × 8.54 cm，再按屏幕的每厘米像素数
+（`resolution_px` ÷ `display.screen_size_cm`）换算成像素。因此 site 文件中的 `display.screen_size_cm`
+必须是用尺子量得的可见画面宽高；影片在屏幕上的实际大小直接取决于它。例如 Windows 测试笔记本
+（30.99 × 17.43 cm，1920 × 1080）上影片为 941 × 529 像素。
 
-**观看距离。** 在 site 文件中设置 `display.screen_size_cm`（可见画面的宽和高，厘米）后，运行窗口
-会显示受试者眼睛到屏幕的距离，使影片正好占 `stimulus.target_size_deg`（默认 14.42° × 8.14°）。
-计算方法：按上述规则得到影片的像素矩形，乘以每像素的厘米数（屏幕厘米 ÷ `resolution_px`）得到影片的
-实际宽高，再由 `距离 = (宽 / 2) / tan(视角宽 / 2)` 计算，高度方向同理；两个方向的结果取平均。
-例如 30 × 16.875 cm 的屏幕、1920 × 1080 窗口、`movie_scale: 1` 时，影片宽 30 cm，距离约 118.6 cm。
-若量得的屏幕宽高比与分辨率不一致，两个方向的距离会不同，窗口会提示该距离下影片的实际视角，
-请重新测量。结果同时保存在 manifest 的 `viewing` 中。
+视频和记忆图片均完整显示，按素材真实宽高比等比缩放并在影片区域内居中，外围使用
+`stimulus.background_rgb255` 灰色背景。缩放比例为
+`min(区域宽 / 素材宽, 区域高 / 素材高) × movie_scale`。影片放不下屏幕时（距离过远或屏幕过小）
+运行拒绝开始。site 文件未设置 `display.screen_size_cm` 时无法换算，影片改为铺满窗口，运行窗口
+和 MATLAB 都会给出警告；Debug 的非全屏窗口也铺满窗口，因为屏幕尺寸描述的是整个屏幕。
+`display.viewing_distance_cm: null` 时恢复旧方式：影片贴齐窗口，运行窗口只显示能使影片达到目标
+视角的距离。运行窗口显示固定距离和影片的视角与实际大小，结果同时保存在 manifest 的 `viewing` 中。
 
 **注视点。** 注视点按原 Python 版本以视角度定义（`stimulus.fixation.*_deg`），位于窗口中心（影片中心）。
 受试者坐在上述距离时，影片宽度对应 14.42°，因此像素距离为 `d = (影片宽像素 / 2) / tan(7.21°)`，
-视角为 a 的元素宽 `2 × d × tan(a / 2)` 像素；不需要屏幕厘米数，任何分辨率都保持同样的视角。
-1920 像素宽的影片上：底衬 24.20 px、中心点 4.84 px、线宽 1.04 px（原设备 1920 px／69 cm、196 cm
+视角为 a 的元素宽 `2 × d × tan(a / 2)` 像素；固定 60 cm 时这就是 60 cm 处的视角。
+固定 60 cm、Windows 测试笔记本（941 px 宽的影片）上：底衬 11.85 px、中心点 2.37 px、线宽 0.51 px，
+无回答反馈点 5.93 px。1920 像素宽的影片上：底衬 24.20 px、中心点 4.84 px、线宽 1.04 px（原设备 1920 px／69 cm、196 cm
 时分别为 17.39、3.48 和 0.75 px）。绘制顺序：底衬 → 两条抗锯齿白线 → 黑点。原说明要求最后画线，
 但中心点只有几个像素，两条白线会盖住大部分黑色，看起来是白点，所以点画在线之上。原说明中的白色描边
 默认不画（`outline_width_deg: 0`）；设为 0.00788 时在黑点边缘加 1.04 px 白色描边。
@@ -112,7 +114,8 @@ protocol:
 | `display.refresh_tolerance_hz` | PTB 调度刷新率与期望值的差异参考；超出时警告并记录，使用实际 PTB 间隔继续。 |
 | `display.full_screen` | 是否全屏；Debug 改为窗口。 |
 | `display.skip_sync_tests` | PTB 同步检查跳过开关；正式运行保持 `false`。 |
-| `display.screen_size_cm` | 刺激屏幕可见画面的实际宽高 `[宽, 高]`（厘米），在 site 文件中用尺子量取；默认 `null`（观看距离未知）。见下文“观看距离”。 |
+| `display.screen_size_cm` | 刺激屏幕可见画面的实际宽高 `[宽, 高]`（厘米），在 site 文件中用尺子量取；影片在屏幕上的大小由它换算。默认 `null`（影片铺满窗口并警告）。见下文“观看距离与影片大小”。 |
+| `display.viewing_distance_cm` | 受试者眼睛到屏幕的距离，默认 60；每次 run 可在运行窗口的 Distance 栏或用 `'ViewingDistance'` 参数改为其他值；影片、记忆图片和注视点按该距离下的视角缩放。`null` 时影片铺满窗口。 |
 | `display.refresh_guard_min_fraction` | 初始基线结束时的刷新检查：基线固定网格刷新槽中实际提交的最低比例，默认 `0.9`。低于该值时在第一个 trial 之前停止运行，按中止保存；基线不足 1 s 时只记录、不判定；`null` 关闭判定。 |
 | `display.steady_flip` | 视频任务的 onset 呈现方式，默认 `true`：在每个带 WAV 的 onset 之前逐帧刷新注视画面直到 onset 所在刷新，使每个 onset 前显示管线状态相同。site 中设为 `false` 时改为首帧提前绘制并保持到定时 Flip。两种模式的比较方法见 [trigger_timing.md](trigger_timing.md#10-held-and-steady-onset-modes)。 |
 | `input_device_index` | PTB 键盘编号；`-1` 使用默认设备。 |
@@ -123,6 +126,7 @@ protocol:
 | `stimulus.fixation.dot_diameter_deg` / `outline_width_deg` | 黑色中心点直径（默认 0.03654°）及可选白色描边宽度（以点的边缘为中心；默认 `0`，不画描边；原说明为 0.00788°）。 |
 | `stimulus.fixation.line_width_deg` | 过中心 45° 和 135° 两条白色贯穿线的宽度（默认 0.00788°），在中心点之前绘制（点在线之上），并做抗锯齿。 |
 | `stimulus.fixation.line_rgb255` / `outline_rgb255` / `dot_rgb255` / `surround_rgb255` | 线、描边、点和底衬的颜色；底衬与背景同为 128 灰。 |
+| `stimulus.fixation.no_response_dot_diameter_deg` / `no_response_dot_rgb255` | 0.09135（底衬直径的一半）/ `[255, 0, 0]`；视频回答窗口内没有正放／倒放按键时，后注视期间覆盖注视点中心的反馈点。blank trial 不显示。 |
 | `photodiode.enabled` | 光电二极管方块总开关，默认 `false`。开启后每一帧都在 `rect_px` 处画一个实心方块，位于影片、注视点和文字之上：影片显示期间（首帧 Flip 到移除末帧的 Flip）为 `on_rgb255`，其余时间（加载、指导语、基线、注视、blank、记忆图片、run 开始／结束）为 `off_rgb255`。每次 Flip 在 flips 日志记录 `photodiode_state`，影片 onset／offset 事件记录 `photodiode_transition`。 |
 | `photodiode.approved_placement` | 开启方块时必须为 `true`，表示该 site 接受这个对受试者可见的方块，包括它遮住的影片部分（如全屏影片的一角）。否则运行在配置检查时停止。 |
 | `photodiode.rect_px` | 方块位置 `[left, top, right, bottom]`（窗口像素，整数），必须在窗口内，例如左上角 `[0, 0, 60, 60]`。液晶屏自上而下刷新，顶部方块比底部早将近一帧亮起，请固定一个位置。 |
@@ -143,14 +147,13 @@ protocol:
 | `markers.serial.baud_rate` / `port_config` | 波特率（默认 115200）和附加的 IOPort 串口设置；默认 8 位数据、无校验、1 停止位、无流控。 |
 | `markers.serial.timing` | `wav`（默认）：Flip 返回后等到 WAV 脉冲本应开始的时间（该帧的预测 onset）再写字节，与 WAV trigger 标记同一时刻；`flip`：Flip 返回后立即写。Flip 晚于计划时间时字节立即写出并标记 `serial_after_planned_time`。 |
 | `markers.serial.reset_after_s` | 每个代码写出后多久把 trigger 线清零（默认 0.01 s，在下一次刷新时；下一个代码之前也一定先清零），使相同事件连续出现时仍可区分；BioSemi USB trigger 接口会一直保持上一个字节。`0` 表示不清零。 |
-| `markers.serial.codes` | 每种事件的字节（1–255，互不相同）：`run_start`、`run_end`、`video_onset`、`blank_onset`、`video_offset`、`blank_offset`、`fixation_onset`；默认 1–7。写出时间记录在 markers 的 `audio_start_getsecs`（IOPort 写入完成时间），字节记录在 `serial_code`。 |
+| `markers.serial.codes` | 每种事件的字节（1–255，互不相同）：`run_start`、`run_end`、`video_onset`、`blank_onset`、`fixation_onset`、`video_response_forward`、`video_response_backward`；默认 1、2、3、4、7、8、9（8、9 为正放／倒放判断按键；5、6 曾用于已取消的 offset trigger）。写出时间记录在 markers 的 `audio_start_getsecs`（IOPort 写入完成时间），字节记录在 `serial_code`。 |
 | `markers.memory_backend` | 记忆任务当前使用独立的 `dummy`，只保存命名事件，不复用视频 WAV。 |
-| `markers.video_offset_enabled` | 默认 `false`；视频／blank offset 仍记录实际 Flip 时间。 |
 | `markers.fixation_onset_enabled` | 默认关闭；没有为该事件配置真实 WAV。 |
 | `markers.memory_onset_enabled` | 是否记录记忆图片 onset，默认开启。 |
 | `markers.run_boundary_enabled` | 是否输出实验开始／结束波形，默认开启。 |
 | `markers.blank_enabled` | blank 刺激 onset 共用视频 onset 波形，默认开启。 |
-| `markers.waveforms` | `run_start`、`run_end`、`video_onset`、备用 `video_offset` 对应的 WAV 文件名。 |
+| `markers.waveforms` | `run_start`、`run_end`、`video_onset`、`video_response`（正放／倒放判断按键共用）对应的 WAV 文件名。 |
 | `markers.wav.directory` | 波形资源目录；相对路径基于 `aot_ephys/`。 |
 | `markers.wav.device_index` / `device_name` | 音频设备 ID／名称约束；空值选择系统默认输出，实际设备写入 manifest。 |
 | `markers.wav.sample_rate_hz` / `channels` / `gain` | 默认 `48000`／`2`／`0.5`；原始 100 点波形不重采样，脉宽约 2.083 ms。 |
@@ -190,9 +193,10 @@ videoOut = run_aot_ephys(1,1,8,2,'Debug',true, ...
 | `run_start` | `TrigP08.wav` | Space 后，与开头基线之前的开始边界 Flip 对齐。 |
 | `video_onset` | `TrigP16.wav` | 视频源第 0 帧或 blank 刺激阶段的首次 Flip。 |
 | `run_end` | `TrigN08.wav` | 正常结束与最终基线结束边界对齐；按 Q 中止时也输出一次。 |
-| `video_offset` | `TrigN16.wav` | 默认关闭；开启时与切回后注视的 Flip 对齐。 |
+| `video_response` | `TrigN16.wav` | 视频任务中每次正放／倒放判断按键，程序读到按键时（下一次刷新）播放；若会与已预约的脉冲重叠，则移到其后。方向记录在日志和 serial 字节中。 |
 
 正向、反向视频和 blank 共用 onset 波形，身份由 `video_file`、`condition` 和 trial 编号识别。
+视频／blank offset 不发送 trigger，只在日志中记录实际 Flip 时间。
 两端基线不额外发送视频波形。开始前的 loading／指导语退出不发送实验结束波形；
 run 开始后按 Q，取消未来预约、停止呈现、尽快发送一次结束波形，待其完成后关闭音频。
 正常结束与中止共用 `run_end`，事件日志的 `status` 区分 `complete`／`aborted`。

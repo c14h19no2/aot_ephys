@@ -29,7 +29,7 @@ output 86 waveforms: 72 movie onsets, 12 blank onsets, run start and run end.
 | `run_start` | `TrigP08.wav` | Space-confirmed start boundary before the initial baseline. |
 | `video_onset` | `TrigP16.wav` | Movie frame zero or blank stimulus-period onset. |
 | `run_end` | `TrigN08.wav` | Normal final baseline end, or once after Q abort. |
-| `video_offset` | `TrigN16.wav` | Disabled by default; actual visual offset is still logged. |
+| `video_response` | `TrigN16.wav` | Each forward/backward judgment key press, when it is read; moved after a booked pulse it would overlap. Video offsets send no trigger; the actual visual offset is logged. |
 
 Play the original 100 samples at 48000 Hz, with configured gain 0.5, without
 resampling. The nominal pulse width is approximately 2.083 ms. Source WAV

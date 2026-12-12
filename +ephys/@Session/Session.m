@@ -34,6 +34,10 @@ classdef Session < handle
         RefreshGuard = struct() % Initial-fixation refresh check; see checkRefreshGuard.
         VBLDuration = 0 % PTB blanking correction for predicted onsets, fixed at open.
         Fixation = struct() % Pixel geometry and texture from ephys.fixationGeometry, set at open.
+        ResponseTriggers = false % send a trigger for each video judgment key press
+        JudgmentWindow = [NaN NaN] % [open close] GetSecs of the current answer window
+        WindowAnswered = false % a judgment key was pressed inside the open window
+        NoResponseFeedback = false % draw the no-answer dot on fixation frames now
         BlankStandIn = "" % Movie played hidden in blanks and before trial 1 (ephys.blankStandIn).
         HiddenPlayer = [] % That movie while it plays hidden on fixation frames (initial fixation).
         HiddenRect = [] % Its destination rectangle.
@@ -282,6 +286,8 @@ classdef Session < handle
             label = obj.Config.instructions.video;
             if obj.Config.task_kind == "memory"
                 label = obj.Config.instructions.memory;
+            else
+                label = string(label)+newline+newline+ephys.videoJudgmentInstruction(obj.Config);
             end
             label = string(label)+sprintf('\n\nPress %s to start.', ...
                 upper(char(obj.Config.input.instruction_continue_key)));
@@ -471,6 +477,14 @@ classdef Session < handle
             end
         end
 
+        function decideNoResponseFeedback(obj,ctx,phase,isBlank)
+            % Just before the post-fixation's first frame is drawn: read the
+            % presses still queued, then show the no-answer dot after a video
+            % whose answer window got no judgment key.
+            obj.checkQuit(ctx,phase);
+            obj.NoResponseFeedback = ~isBlank && ~obj.WindowAnswered;
+        end
+
         function startHiddenMovie(obj,ctx,phase)
             % Hidden movie before trial 1: start occurrence 0 (loaded at
             % startup, or now) to play hidden on the following fixation frames.
@@ -526,6 +540,10 @@ classdef Session < handle
                 Screen('FillRect',obj.Window,background);
             end
             ephys.drawFixation(obj.Window,obj.Fixation);
+            if kind == "fixation" && obj.NoResponseFeedback
+                % A video ended without an answer: the dot over the centre.
+                ephys.drawNoResponseDot(obj.Window,obj.Fixation);
+            end
             ephys.drawPhotodiode(obj.Window,obj.Config,photodiodeState);
         end
 
@@ -576,7 +594,34 @@ classdef Session < handle
                 if key == lower(string(obj.Config.input.quit_key))
                     obj.abortFromKey(ctx,phase,key,time);
                 end
-                obj.logKey(ctx,phase,key,time,"key_press");
+                % Video task: a forward/backward judgment, scored after the
+                % run by ephys.videoJudgmentPerformance (no work here).
+                judgment = "";
+                if obj.Config.task_kind == "video"
+                    if key == lower(string(obj.Config.input.video_forward_key))
+                        judgment = "forward";
+                    elseif key == lower(string(obj.Config.input.video_backward_key))
+                        judgment = "backward";
+                    end
+                end
+                if strlength(judgment)>0
+                    markerId = "";
+                    % Only presses inside a video's or blank's answer window
+                    % (onset to the end of the response phase) get a trigger.
+                    window = obj.JudgmentWindow;
+                    inWindow = time >= window(1) && time < window(2);
+                    if inWindow, obj.WindowAnswered = true; end
+                    if obj.ResponseTriggers && inWindow
+                        % Sent now (WAV pulse, serial byte); a pulse that would
+                        % overlap a booked one is moved after it, a byte waits
+                        % for the lines to clear. A failure is logged, not fatal.
+                        marker = obj.Triggers.emit("video_response",ctx,[],time,judgment);
+                        markerId = marker.event_id;
+                    end
+                    obj.logKey(ctx,phase,key,time,"video_judgment",judgment,markerId);
+                else
+                    obj.logKey(ctx,phase,key,time,"key_press");
+                end
             end
         end
 
@@ -591,9 +636,11 @@ classdef Session < handle
             error('ephys:UserAbort','Participant/operator pressed quit.');
         end
 
-        function logKey(obj,ctx,phase,key,time,kind)
+        function logKey(obj,ctx,phase,key,time,kind,responseType,markerId)
             ev = obj.Log.event(ctx,kind,phase,time,[]);
             ev.response = key;
+            if nargin >= 7, ev.response_type = responseType; end
+            if nargin >= 8, ev.marker_event_id = markerId; end
             ev.input_getsecs = time;
             ev.simulated = obj.Config.debug_simulated_input_only;
             obj.Log.updateLastEvent(ev);

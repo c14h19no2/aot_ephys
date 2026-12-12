@@ -46,7 +46,7 @@ Edit `config/site.local.yml` for this computer:
 
 The common experiment timing stays in `config/experiment.yml`. The current
 initial/final baselines are 5 s each; each video/blank has 1.0 s pre-fixation,
-2.5 s stimulus and 0.1 s post-fixation. Read the YAML for the current values.
+2.5 s stimulus, 1.5 s response phase and 0.2 s post-fixation. Read the YAML for the current values.
 
 ## Prepare media once
 
@@ -144,10 +144,15 @@ The return value is the output directory. Schedules are stored in
 The first row of the dialog chooses the site: every `config/site.*.yml` except
 the example, with the one in `config/active_site.yml` preselected and marked
 "(active)". Under it the dialog shows that site's screen size, resolution and
-refresh rate, and in bold the eye-to-screen distance that makes the movie
-`stimulus.target_size_deg` wide and high (14.42 × 8.14°), once
-`display.screen_size_cm` is set in the site file (see
-[configuration](configuration.md)). Place the participant at that distance.
+refresh rate. The Distance row is the eye-to-screen distance for this run,
+preset from the site (`display.viewing_distance_cm`, default 60 cm); change
+it to the distance you seat the participant at. Under it, in bold, the dialog
+shows the movie's angle and size on the screen at that distance, updated as
+you type. The movie is sized to be `stimulus.target_size_deg` (14.42 ×
+8.14°) at that distance, so `display.screen_size_cm` must be measured with a
+ruler in the site file (see [configuration](configuration.md)); without it
+the movie fills the window and the dialog warns. From the command line the
+same is `'ViewingDistance',cm`.
 A site that is not approved for acquisition is flagged there. If you choose
 another site, Start writes it to `config/active_site.yml` (comments are kept),
 so this and later runs use it; Cancel changes nothing.
@@ -167,7 +172,39 @@ waveform. Q before Space emits no run-boundary waveform. Q is not an error:
 `run_aot_ephys` prints a short banner ("Run stopped with Q.") and returns the
 output folder, with status
 `"aborted"` as its optional second output. J/K are the memory
-yes/no keys.
+yes/no keys. In the video task (and practice) the participant judges each
+movie: the right arrow for forward and the left arrow for backward by default
+(`input.video_forward_key` / `video_backward_key`; the instruction screen
+names the keys set).
+
+After a video run (also one stopped with Q), the terminal shows the
+judgments, for example:
+
+```text
+==============================================================================
+ VIDEO JUDGMENT PERFORMANCE
+==============================================================================
+Keys: RightArrow = forward, LeftArrow = backward. Answer window: 4.0 s from video onset (video + response phase).
+Videos: 72 shown, 71 answered, 1 not answered; median RT 1.84 s from video onset.
+Accuracy 87.3% (62/71 answered); 86.1% counting unanswered videos as wrong.
+Forward 88.9% (32 of 36 shown), backward 85.7% (30 of 36 shown).
+==============================================================================
+```
+
+Each video is followed by a 1.5 s response phase of fixation
+(`protocol.video_response_s`), then the 0.2 s post-fixation. The first
+judgment key from the video's onset to the end of its response phase is that
+video's answer. Every press in that window sends a response trigger, and so
+does every press in a blank's window (onset to the end of its response
+phase): blanks need no answer, but their presses are recorded and
+triggered, not scored. Later presses in a window, and presses in blanks,
+are counted but not scored; presses outside any window are logged only, with
+no trigger. When a
+video's window ends without an answer, a red dot covers the fixation's
+centre during the post-fixation (`stimulus.fixation.no_response_dot_*`;
+event `no_response_feedback`). The summary is saved in the manifest as
+`video_judgment`, and one row per trial (blanks unscored) in
+`*_judgments.tsv`.
 
 After a memory run (also one stopped with Q), the terminal shows the
 participant's performance, for example:

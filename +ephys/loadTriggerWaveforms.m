@@ -9,7 +9,7 @@ directory=char(settings.directory);
 if ~startsWith(directory,filesep)
     directory=fullfile(ephys.projectRoot(),directory);
 end
-keys=["run_start","run_end","video_onset","video_offset"];
+keys=["run_start","run_end","video_onset","video_response"];
 waves=struct('trigger_key',{},'file',{},'path',{},'sha256',{}, ...
     'data',{},'source_sample_rate_hz',{},'output_sample_rate_hz',{}, ...
     'samples',{},'duration_s',{},'output_channel',{});

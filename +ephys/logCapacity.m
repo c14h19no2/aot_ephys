@@ -4,6 +4,7 @@ n = numel(config.schedule);
 if config.task_kind == "video"
     seconds = config.protocol.video_pre_fixation_s + ...
         config.protocol.video_duration_s + ...
+        config.protocol.video_response_s + ...
         config.protocol.video_post_fixation_s;
     baselineFlips = 0;
     baselineEvents = 0;
@@ -25,8 +26,10 @@ if config.task_kind == "video"
     expectedEvents = 11*n+2+baselineEvents+2*preloadCount+3;
     onsetCount=sum(config.schedule~="blank") + ...
         double(config.markers.blank_enabled)*sum(config.schedule=="blank");
-    expectedMarkers = onsetCount*(1+double(config.markers.video_offset_enabled)) + ...
-        n*double(config.markers.fixation_onset_enabled);
+    % Judgment key presses: room for four per trial (each an event and,
+    % with a trigger, a marker).
+    expectedMarkers = onsetCount + n*double(config.markers.fixation_onset_enabled) + 4*n;
+    expectedEvents = expectedEvents + 4*n;
 else
     expectedFlips = 2*n+1;
     expectedEvents = 4*n+2;

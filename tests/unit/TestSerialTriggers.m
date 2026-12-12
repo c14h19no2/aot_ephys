@@ -194,6 +194,93 @@ classdef TestSerialTriggers < matlab.unittest.TestCase
             tc.verifyEqual(o2.records().status,"complete");
             o2.close();
         end
+        function responsesGetTheirOwnBytesAfterTheLinesClear(tc)
+            % A judgment key press: code 8 forward, 9 backward, written at
+            % once on free lines, else after the reset and MinLowS at 0.
+            tc.verifyEqual(ephys.markerKey("video_response","backward"),"video_response_backward");
+            tc.verifyError(@() ephys.markerKey("video_response","yes"),'ephys:TriggerResponse');
+            [o,f]=TestSerialTriggers.output(); cleanup=onCleanup(@() delete(o)); %#ok<NASGU>
+            c=ephys.context("video",1,"movie_fw.mp4");
+            r=o.emit("video_response",c,[],9.99,"forward");
+            tc.verifyEqual([r.trigger_key r.status r.response_type],["video_response_forward" "complete" "forward"]);
+            tc.verifyEqual(r.serial_code,8);
+            tc.verifyEqual(r.input_getsecs,9.99);
+            tc.verifyEqual(f.codes(),8);
+            % A second press while 8 is up is held.
+            r=o.emit("video_response",c,[],10.001,"backward");
+            tc.verifyEqual(r.status,"queued");
+            tc.verifyEqual(f.codes(),8);
+            f.Now=10.011; o.poll();                  % reset due: lines to 0
+            tc.verifyEqual(f.codes(),8);             % still held: 0 not yet long enough
+            f.Now=10.0131; o.poll();
+            tc.verifyEqual(f.codes(),[8 9]);
+            rows=o.records();
+            tc.verifyEqual(rows(2).status,"complete");
+            tc.verifyEqual(rows(2).serial_write_getsecs,10.0134,'AbsTol',1e-9);
+            tc.verifyEqual(f.Written(end-1,2),0);    % a 0 between the two codes
+            text=evalc('summary=ephys.printSerialTriggerSummary(o.records());');
+            tc.verifyEqual(summary.response_delay_ms,1000*[10.0006-9.99 10.0134-10.001],'AbsTol',1e-6);
+            tc.verifySubstring(text,'response byte - key press');
+            % Q drops a held response; close sends one still held.
+            r=o.emit("video_response",c,[],10.014,"forward");
+            o.cancelPending();
+            rows=o.records();
+            tc.verifyEqual(rows(end).status,"cancelled");
+            r=o.emit("video_response",c,[],10.015,"forward"); %#ok<NASGU>
+            o.close();
+            tc.verifyEqual(f.codes(),[8 9 8]);
+            tc.verifyEqual(f.Written(end,2),0);       % and the lines end low
+            % A failed response byte is logged; the run goes on.
+            [o,f]=TestSerialTriggers.output(); cleanup=onCleanup(@() delete(o)); %#ok<NASGU>
+            f.FailWrite=true;
+            r=o.emit("video_response",c,[],9.99,"forward");
+            tc.verifyEqual(r.status,"failed");
+            tc.verifyTrue(r.qc_only_failure);
+            o.close();
+        end
+        function bothSendsResponsesAsAWavPulseAndAByte(tc)
+            % A judgment press: the shared TrigN16 pulse and the byte (8 or 9).
+            audio=FakeWavAudio(); port=FakeSerialPort(); port.ClockFcn=@() audio.Now;
+            serial=ephys.SerialTriggerBackend(@(varargin) port.call(varargin{:}), ...
+                @() audio.Now,@(s) audio.advance(s));
+            settings=TestSerialTriggers.settings(); settings.backend="both";
+            o=ephys.TriggerOutput(settings,ephys.CompositeTriggerBackend( ...
+                TestWavTriggers.backend(audio),serial),30,@() audio.Now);
+            cleanup=onCleanup(@() delete(o)); %#ok<NASGU>
+            o.open();
+            c=ephys.context("video",1,"movie_fw.mp4");
+            r=o.emit("video_response",c,[],10.04,"forward");
+            tc.verifyEqual(r.waveform_file,"TrigN16.wav");
+            tc.verifyEqual(r.serial_code,8);
+            tc.verifyEqual(r.serial_status,"complete");      % the byte at once
+            tc.verifyEqual(r.sync_status,"nonvisual");
+            tc.verifyEqual(port.codes(),8);
+            audio.Now=10.06; o.poll();
+            rows=o.records();
+            tc.verifyEqual(rows(1).status,"complete");
+            tc.verifyEqual(rows(1).audio_start_getsecs,10,'AbsTol',1e-9);   % played at once
+            tc.verifyEqual(rows(1).audio_qc_flags,"");
+            % A press shortly before a booked onset pulse: the pulse is moved
+            % to just after it; the byte still goes out at once.
+            r=o.schedule("video_onset",c,10.2);
+            audio.Now=10.15; o.poll();
+            r2=o.emit("video_response",c,[],10.15,"backward");
+            width=100/48000;
+            tc.verifyEqual(r2.planned_audio_getsecs,10.2+width+.01,'AbsTol',1e-9);
+            tc.verifySubstring(r2.audio_qc_flags,"response_moved_after_booked_pulse");
+            tc.verifyEqual(port.codes(),[8 9]);
+            % A second press while that pulse is still booked: byte only.
+            r3=o.emit("video_response",c,[],10.16,"forward");
+            tc.verifyTrue(isnan(r3.audio_start_getsecs));
+            tc.verifySubstring(r3.audio_qc_flags,"wav_response_not_played");
+            audio.Now=10.1925; o.release(r.event_id,10.1924);   % the onset byte
+            audio.Now=10.3; o.poll(); audio.Now=10.31; o.poll(); audio.Now=10.32; o.poll();
+            rows=o.records();
+            tc.verifyEqual([rows.status],repmat("complete",1,4));
+            tc.verifyEqual(port.codes(),[8 9 3 8]);
+            tc.verifyEqual(rows(3).audio_start_getsecs,10.2+width+.01,'AbsTol',1e-9);
+            o.close();
+        end
         function scheduledBackendsIgnoreRelease(tc)
             o=ephys.TriggerOutput(TestWavTriggers.settings(),ephys.DummyTriggerBackend(@() 10),30,@() 10);
             o.open();
@@ -212,7 +299,7 @@ classdef TestSerialTriggers < matlab.unittest.TestCase
             tc.verifyError(@() ephys.serialTriggerCodes(bad),'ephys:SerialCode');
             bad=s.serial; bad.codes.run_end=256;
             tc.verifyError(@() ephys.serialTriggerCodes(bad),'ephys:SerialCode');
-            bad=s.serial; bad.codes=rmfield(bad.codes,'blank_offset');
+            bad=s.serial; bad.codes=rmfield(bad.codes,'fixation_onset');
             tc.verifyError(@() ephys.serialTriggerCodes(bad),'ephys:SerialCode');
             bad=s.serial; bad.baud_rate=0;
             tc.verifyError(@() ephys.serialTriggerCodes(bad),'ephys:SerialConfig');
@@ -241,7 +328,7 @@ classdef TestSerialTriggers < matlab.unittest.TestCase
             s.serial=struct('port','COM3','baud_rate',115200,'port_config','', ...
                 'timing','wav','reset_after_s',.01, ...
                 'codes',struct('run_start',1,'run_end',2,'video_onset',3,'blank_onset',4, ...
-                    'video_offset',5,'blank_offset',6,'fixation_onset',7));
+                    'fixation_onset',7,'video_response_forward',8,'video_response_backward',9));
         end
         function b=backend(f)
             b=ephys.SerialTriggerBackend(@(varargin) f.call(varargin{:}),@() f.Now, ...

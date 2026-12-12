@@ -7,11 +7,24 @@ protocol:
   video_final_fixation_s: 5
   video_pre_fixation_s: 1.0
   video_duration_s: 2.5
-  video_post_fixation_s: 0.1
+  # Fixation after each video (and blank) in which the forward/backward
+  # answer may still be given: the answer window runs from the video's onset
+  # to the end of this phase. 0 ends the window at the video's offset.
+  video_response_s: 1.5
+  # Also where the no-answer feedback dot shows after a missed video.
+  video_post_fixation_s: 0.2
 input:
   instruction_continue_key: space
   memory_yes_key: j
   memory_no_key: k
+  # Video task: judge each movie as played forward or backward. KbName key
+  # names (LeftArrow, RightArrow, f, j, ...); a site file can change them.
+  # Every press in a video's or blank's answer window (its onset to the end
+  # of protocol.video_response_s) sends a response trigger; the first one in
+  # a video's window is its answer. Presses in blanks are recorded, not
+  # scored; presses outside any window are logged only, with no trigger.
+  video_forward_key: RightArrow
+  video_backward_key: LeftArrow
   quit_key: q
 input_device_index: -1
 display:
@@ -22,8 +35,13 @@ display:
   full_screen: true
   skip_sync_tests: false
   # Visible width and height of the stimulus screen in cm, measured on the
-  # screen. Set it in the site file; null leaves the viewing distance unknown.
+  # screen. Set it in the site file: the movie's size on the screen is
+  # computed from it, so measure the lit picture area with a ruler.
   screen_size_cm: null
+  # Eye-to-screen distance in cm. The movie (and memory pictures and the
+  # fixation) is sized so that it covers stimulus.target_size_deg at this
+  # distance. null fits the movie to the full window instead.
+  viewing_distance_cm: 60
   # Acquisition precondition checked when the initial fixation ends: the minimum
   # fraction of its fixed-grid refresh slots that were actually presented. A
   # lower value stops the run before the first trial; null disables the check.
@@ -34,13 +52,13 @@ display:
   # Flip. A site file can override this. See docs/trigger_timing.md.
   steady_flip: true
 stimulus:
-  # Legacy compatibility field; fitting now uses the full window and source size.
+  # Legacy compatibility field; fitting uses the movie area and source size.
   movie_canvas_px: [1536, 1080]
-  # 1 fits to the full window; smaller values add centered margins.
+  # 1 fills the movie area (the target size at display.viewing_distance_cm,
+  # or the full window without one); smaller values shrink the movie.
   movie_scale: 1
-  # Intended visual angle of the fitted movie, width and height in degrees.
-  # With display.screen_size_cm set, the run dialog shows the eye-to-screen
-  # distance that gives this size.
+  # Visual angle of the movie, width and height in degrees, at
+  # display.viewing_distance_cm.
   target_size_deg: [14.42, 8.14]
   background_rgb255: [128, 128, 128]
   # Original Python fixation, in degrees of visual angle (docs/configuration.md).
@@ -62,6 +80,10 @@ stimulus:
     outline_rgb255: [255, 255, 255]
     dot_rgb255: [0, 0, 0]
     surround_rgb255: [128, 128, 128]
+    # Video task: after a video with no forward/backward answer in its window,
+    # a dot of this size and colour covers the centre during the post-fixation.
+    no_response_dot_diameter_deg: 0.09135
+    no_response_dot_rgb255: [255, 0, 0]
 instructions:
   video: Please keep fixating at the center.
   memory: Please press J for a picture seen in the videos, or K for a picture not seen.
@@ -74,7 +96,6 @@ markers:
   backend: wav
   # Memory events remain software-only until a separate waveform protocol is defined.
   memory_backend: dummy
-  video_offset_enabled: false
   fixation_onset_enabled: false
   memory_onset_enabled: true
   run_boundary_enabled: true
@@ -86,8 +107,10 @@ markers:
     run_end: TrigN08.wav
     # Source frame 0 and blank onset share this waveform; identity stays in the log.
     video_onset: TrigP16.wav
-    # Reserved for optional video/blank offset output, disabled by default.
-    video_offset: TrigN16.wav
+    # Video task: every forward/backward judgment key press (the two share
+    # this waveform; the log and the serial byte keep the direction). Played
+    # when the press is read; moved to just after any pulse it would overlap.
+    video_response: TrigN16.wav
   wav:
     # Relative paths resolve from the aot_ephys project folder.
     directory: assets/triggers
@@ -132,9 +155,12 @@ markers:
       run_end: 2
       video_onset: 3
       blank_onset: 4
-      video_offset: 5
-      blank_offset: 6
       fixation_onset: 7
+      # Video task: every forward/backward judgment key press, written when
+      # the press is read (at the next refresh), and after the lines have
+      # returned to 0 if another code is still up.
+      video_response_forward: 8
+      video_response_backward: 9
 # A square drawn into the stimulus image for a light sensor: on_rgb255 while a
 # movie is shown (onset to offset Flip), off_rgb255 at all other times. Set it
 # per site; see docs/configuration.md.

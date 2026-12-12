@@ -201,6 +201,20 @@ if session.Config.task_kind=="memory"
         warning('ephys:MemoryPerformance','Logs saved; memory scoring failed: %s',cause.message);
     end
 end
+judgmentPerformance=[];
+if session.Config.task_kind=="video"
+    % Forward/backward judgments: summary in the manifest, one row per trial.
+    try
+        [judgmentPerformance,judgments]=ephys.videoJudgmentPerformance(events,session.Config);
+        manifest.video_judgment=judgmentPerformance;
+        writeRows(judgments,judgments,fullfile(folder,[stem '_judgments.tsv']));
+    catch cause
+        judgmentPerformance=[];
+        manifest.video_judgment=struct('status',"failed", ...
+            'error_id',string(cause.identifier),'error',string(cause.message));
+        warning('ephys:VideoJudgment','Logs saved; video judgment scoring failed: %s',cause.message);
+    end
+end
 manifestPath=fullfile(folder,[stem '_manifest.json']);
 manifest.trigger_offset_report=struct('status',"pending");
 % Persist the complete data before invoking MATLAB graphics or PDF export.
@@ -226,6 +240,7 @@ end
 if ~isempty(offsetSummary), ephys.printTriggerOffsetSummary(offsetSummary); end
 ephys.printSerialTriggerSummary(markers);
 if ~isempty(memoryPerformance), ephys.printMemoryPerformance(memoryPerformance); end
+if ~isempty(judgmentPerformance), ephys.printVideoJudgmentPerformance(judgmentPerformance); end
 end
 
 function guard = refreshGuardMetrics(guard,flips)

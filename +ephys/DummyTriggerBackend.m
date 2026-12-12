@@ -38,7 +38,7 @@ classdef DummyTriggerBackend < ephys.TriggerBackend
             receipt.write_getsecs=now;
             if ~isfinite(when), when=now; end
             receipt.planned_audio_getsecs=when;
-            ix=find(string({obj.Waves.trigger_key})==string(key),1);
+            ix=find(string({obj.Waves.trigger_key})==ephys.waveformKey(key),1);
             if ~isempty(ix)
                 w=obj.Waves(ix); receipt.waveform_file=w.file; receipt.waveform_sha256=w.sha256;
                 receipt.source_sample_rate_hz=w.source_sample_rate_hz;

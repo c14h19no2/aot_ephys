@@ -86,8 +86,10 @@ classdef TriggerOutput < handle
             receipts=obj.Backend.poll();
             failure=[];
             for k=1:numel(receipts)
-                ix=obj.index(receipts(k).event_id);
-                row=obj.merge(obj.RowStore.at(ix),receipts(k)); row=obj.checkSync(row);
+                % A struct array, or a cell list when receipts differ in fields.
+                if iscell(receipts), receipt=receipts{k}; else, receipt=receipts(k); end
+                ix=obj.index(receipt.event_id);
+                row=obj.merge(obj.RowStore.at(ix),receipt); row=obj.checkSync(row);
                 obj.RowStore.replace(ix,row);
                 if isempty(failure) && row.status=="failed" && ~row.qc_only_failure
                     failure=row;
@@ -163,8 +165,10 @@ classdef TriggerOutput < handle
             row.trial_id=string(context.trial_id); row.trial_nr=context.trial_nr;
             row.video_file=string(context.video_file); row.picture_file=string(context.picture_file);
             row.condition=string(context.condition); row.response_type=string(responseType);
-            if isfield(obj.Settings,'waveforms') && isfield(obj.Settings.waveforms,char(key)) && ...
-                    isfield(obj.Settings,'wav') && isfield(obj.Settings.wav,'output_channel')
+            response=string(eventType)=="video_response";
+            wave=ephys.waveformKey(key);
+            hasWave=isfield(obj.Settings,'waveforms') && isfield(obj.Settings.waveforms,char(wave));
+            if hasWave && isfield(obj.Settings,'wav') && isfield(obj.Settings.wav,'output_channel')
                 row.output_channel=obj.Settings.wav.output_channel;
             end
             row.input_getsecs=inputTime; row.request_getsecs=obj.ClockFcn();
@@ -172,12 +176,21 @@ classdef TriggerOutput < handle
             row.sync_status="nonvisual";
             if isfinite(when), row.sync_status="pending"; end
             ix=obj.RowStore.append(row); obj.RowIndex(char(row.event_id))=ix;
+            moved=false;
             try
-                if isfield(obj.Settings,'waveforms') && isfield(obj.Settings.waveforms,char(key))
-                    proposed=when; if ~isfinite(proposed), proposed=row.request_getsecs; end
+                if hasWave
                     width=100/obj.Settings.wav.sample_rate_hz;
                     low=obj.Settings.wav.minimum_low_s;
                     [starts,widths,active]=obj.reservedPulses(ix-1);
+                    if response && ~isfinite(when)
+                        % A response pulse starts when it is submitted, up to
+                        % minimum_lead_s later on the device; one that could
+                        % overlap a booked pulse is booked just after it.
+                        [when,moved]=responseStart(row.request_getsecs,starts,widths, ...
+                            active,width,low,obj.Settings.wav.minimum_lead_s);
+                        row.planned_audio_getsecs=when;
+                    end
+                    proposed=when; if ~isfinite(proposed), proposed=row.request_getsecs; end
                     separated=proposed>=starts+widths+low-1e-9 | starts>=proposed+width+low-1e-9;
                     assert(all(separated(active)),'ephys:TriggerCollision', ...
                         'Waveforms would overlap or violate the minimum low interval.');
@@ -185,10 +198,21 @@ classdef TriggerOutput < handle
                 receipt=obj.Backend.submit(key,row.event_id,when,string(eventType));
                 row=obj.merge(row,receipt);
                 if isfinite(when), row.audio_lead_s=when-row.write_getsecs; end
+                if moved
+                    row.audio_qc_flags=addFlag(row.audio_qc_flags,"response_moved_after_booked_pulse");
+                end
+                % A response has no Flip: its timing is press to pulse.
+                if response, row.sync_status="nonvisual"; end
                 obj.RowStore.replace(ix,row); obj.raiseFailure(row);
             catch cause
-                row.status="failed"; row.error=string(cause.message); row.qc_only_failure=false;
+                row.status="failed"; row.error=string(cause.message); row.qc_only_failure=response;
                 obj.RowStore.replace(ix,row);
+                if response
+                    % Logged in the markers file; the run goes on.
+                    warning('ephys:ResponseTrigger','Response trigger %d (%s) failed: %s', ...
+                        row.marker_nr,key,cause.message);
+                    return;
+                end
                 error('ephys:TriggerFailure','Trigger %d (%s) failed: %s',row.marker_nr,key,cause.message);
             end
         end
@@ -226,6 +250,10 @@ classdef TriggerOutput < handle
             end
             assert(any(row.status==["queued","dummy","complete","cancelled","failed"]), ...
                 'ephys:TriggerReceipt','Backend returned an unknown trigger status.');
+            % A response trigger that failed is a QC finding: the run goes on.
+            if row.event_type=="video_response" && row.status=="failed"
+                row.qc_only_failure=true;
+            end
         end
         function row=checkSync(obj,row)
             if isa(obj.Backend,'ephys.DummyTriggerBackend')
@@ -251,4 +279,24 @@ classdef TriggerOutput < handle
             end
         end
     end
+end
+
+function [when,moved]=responseStart(now,starts,widths,active,width,low,margin)
+% NaN (play at once) unless the pulse, starting anywhere from now to
+% now+margin, could overlap a booked pulse; then the first free time after
+% the booked pulses it would meet.
+when=NaN; moved=false;
+for pass=1:numel(starts)+1
+    from=now; to=now+margin+width;
+    if moved, from=when; to=when+width; end
+    conflict=active(:) & isfinite(starts(:)) & ...
+        ~(from>=starts(:)+widths(:)+low-1e-9 | starts(:)>=to+low-1e-9);
+    if ~any(conflict), return; end
+    when=max(starts(conflict)+widths(conflict)+low); moved=true;
+end
+end
+
+function flags=addFlag(flags,value)
+flags=string(flags);
+if strlength(flags)==0, flags=value; else, flags=flags+"|"+value; end
 end

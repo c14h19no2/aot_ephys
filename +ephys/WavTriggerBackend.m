@@ -72,10 +72,14 @@ classdef WavTriggerBackend < ephys.TriggerBackend
                 rethrow(cause);
             end
         end
+        function yes=hasWaveform(obj,key)
+            % Whether a waveform is configured for this trigger key.
+            yes=any(string({obj.Waves.trigger_key})==ephys.waveformKey(key));
+        end
         function receipt=submit(obj,key,eventId,when,~)
             assert(obj.IsOpen,'ephys:TriggerState','WAV trigger backend is not open.');
             obj.advance();
-            k=find(string({obj.Waves.trigger_key})==string(key));
+            k=find(string({obj.Waves.trigger_key})==ephys.waveformKey(key));
             assert(isscalar(k),'ephys:TriggerWaveform','No waveform configured for event %s.',key);
             slave=obj.Slaves(k); now=obj.ClockFcn();
             assert(~any([obj.Pending.slave]==slave),'ephys:TriggerCollision', ...

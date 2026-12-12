@@ -5,6 +5,8 @@ protocol:
 display:
   screen_index: 0
   resolution_px: [1440, 900]
+  # A 16:10 panel, about 15.4 inches; the movie is sized for the 40 cm distance.
+  screen_size_cm: [33.12, 20.70]
   expected_refresh_hz: 60
   full_screen: true
   skip_sync_tests: false

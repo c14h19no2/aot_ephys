@@ -304,7 +304,7 @@ for i = 1:numel(trialIds)
                     t.software_marker_issue=t.software_marker_issue || ...
                         blankOnMarkers.associated_flip_getsecs~=t.blank_onset_getsecs;
                 end
-                if config.markers.video_offset_enabled && ~t.incomplete
+                if offsetTriggers(config) && ~t.incomplete
                     t.software_marker_issue=t.software_marker_issue || numel(blankOffMarkers)~=1;
                     if numel(blankOffMarkers)==1
                         t.blank_offset_marker_id=blankOffMarkers.event_id;
@@ -338,7 +338,7 @@ for i = 1:numel(trialIds)
                     t.software_marker_issue = t.software_marker_issue || ...
                         offsetMarkers.associated_flip_getsecs~=t.video_offset_getsecs;
                 end
-            elseif isfield(config,'markers') && config.markers.video_offset_enabled && ...
+            elseif offsetTriggers(config) && ...
                     ~t.incomplete
                 t.software_marker_issue = true;
             end
@@ -553,4 +553,10 @@ elseif isfield(marker,'code') && isfield(external,'code')
 else
     equal=false;
 end
+end
+
+function yes=offsetTriggers(config)
+% Offset triggers were optional in earlier versions; runs now have none.
+yes=isfield(config,'markers')&&isfield(config.markers,'video_offset_enabled')&& ...
+    config.markers.video_offset_enabled;
 end

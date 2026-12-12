@@ -8,12 +8,16 @@ classdef SerialTriggerBackend < ephys.TriggerBackend
     % that frame) before writing, so both backends mark the same moment; with
     % "flip" it writes at once. A late Flip cannot be undone: the byte then
     % goes out right away and is flagged. An immediate event (when NaN) is
-    % written at submit. Unless reset_after_s is 0, the lines return to 0 that
+    % written at submit; a response (video_response_*) is held while another
+    % code is still on the lines, and written at a later poll once the lines
+    % have been 0 for MinLowS, so the two codes stay separate on the
+    % recording. Unless reset_after_s is 0, the lines return to 0 that
     % long after each code (at the next poll), and always before the next code,
     % so repeated events stay separate. Timestamps are IOPort write times on
     % the GetSecs clock: the byte reached the driver, not the electrical output.
     properties (Constant)
         MaxWaitS=.05 % longest wait for a planned time; longer means a bad plan
+        MinLowS=.002 % lines at 0 at least this long before a held response
     end
     properties (SetAccess=private)
         Settings=struct()
@@ -28,9 +32,11 @@ classdef SerialTriggerBackend < ephys.TriggerBackend
         Metadata=struct()
         ResetDue=NaN    % when the lines should return to 0
         ResetCount=0
+        LastResetAt=-Inf % when the lines last returned to 0
         % Built in the constructor: a property default is evaluated once per
         % MATLAB session, and would keep an older receipt layout.
         Pending     % armed, not yet written
+        Held        % responses waiting for the lines to return to 0
         Completed
     end
     methods
@@ -40,6 +46,7 @@ classdef SerialTriggerBackend < ephys.TriggerBackend
             if nargin<3||isempty(waitFcn), waitFcn=@(s) WaitSecs(s); end
             obj.PortFcn=portFcn; obj.ClockFcn=clockFcn; obj.WaitFcn=waitFcn;
             obj.Pending=repmat(ephys.emptyTriggerReceipt(),0,1);
+            obj.Held=repmat(ephys.emptyTriggerReceipt(),0,1);
             obj.Completed=repmat(ephys.emptyTriggerReceipt(),0,1);
         end
         function configure(obj,settings)
@@ -79,15 +86,22 @@ classdef SerialTriggerBackend < ephys.TriggerBackend
         function receipt=submit(obj,key,eventId,when,eventType)
             assert(obj.IsOpen,'ephys:TriggerState','Serial trigger backend is not open.');
             if nargin<5||strlength(string(eventType))==0, eventType=key; end
-            eventType=string(eventType);
-            assert(isfield(obj.Codes,eventType),'ephys:SerialCode', ...
-                'No serial code configured for event %s.',eventType);
+            % A code per event type (blank_onset), else per key (a response
+            % direction: video_response_forward).
+            name=string(eventType);
+            if ~isfield(obj.Codes,name), name=string(key); end
+            assert(isfield(obj.Codes,name),'ephys:SerialCode', ...
+                'No serial code configured for event %s.',name);
             receipt=ephys.emptyTriggerReceipt(eventId);
-            receipt.serial_code=obj.Codes.(eventType);
+            receipt.serial_code=obj.Codes.(name);
             receipt.planned_audio_getsecs=when;
             if isfinite(when)
                 % Armed: written by release, after the event's Flip.
                 obj.Pending(end+1,1)=receipt;
+            elseif startsWith(name,"video_response") && obj.linesBusy()
+                % Held until the current code has been reset (see poll).
+                receipt.status="queued"; receipt.serial_status="queued";
+                obj.Held(end+1,1)=receipt;
             else
                 receipt=obj.write(receipt);
                 obj.enqueue(receipt);
@@ -118,11 +132,27 @@ classdef SerialTriggerBackend < ephys.TriggerBackend
             if isfinite(obj.ResetDue) && obj.ClockFcn()>=obj.ResetDue
                 obj.writeReset(0);   % nonblocking: polls run inside refresh loops
             end
+            if ~isempty(obj.Held) && ~obj.linesBusy()
+                % One held response per poll: its own code then needs a reset.
+                receipt=obj.write(obj.Held(1));
+                obj.Held(1)=[]; obj.Held=obj.Held(:);
+                obj.enqueue(receipt);
+            end
             receipts=obj.Completed;
             obj.Completed=repmat(ephys.emptyTriggerReceipt(),0,1);
         end
         function receipt=cancel(obj,eventId)
             now=obj.ClockFcn();
+            held=find(string({obj.Held.event_id})==string(eventId),1);
+            if ~isempty(held)
+                % A held response was never written.
+                receipt=obj.Held(held); obj.Held(held)=[]; obj.Held=obj.Held(:);
+                receipt.cancel_request_getsecs=now;
+                receipt.status="cancelled"; receipt.cancellation_status="cancelled_before_start";
+                receipt.serial_status="cancelled"; receipt.completion_getsecs=now;
+                obj.enqueue(receipt);
+                return;
+            end
             ix=find(string({obj.Pending.event_id})==string(eventId),1);
             if isempty(ix)
                 ix=find(string({obj.Completed.event_id})==string(eventId),1,'last');
@@ -154,6 +184,19 @@ classdef SerialTriggerBackend < ephys.TriggerBackend
             end
             obj.Pending=repmat(ephys.emptyTriggerReceipt(),0,1);
             try
+                % Held responses still go out, each after a reset and a low gap.
+                while ~isempty(obj.Held)
+                    if isfinite(obj.ResetDue)
+                        wait=obj.ResetDue-obj.ClockFcn();
+                        if wait>0, obj.WaitFcn(wait); end
+                        obj.writeReset(1);
+                    end
+                    wait=obj.LastResetAt+obj.MinLowS-obj.ClockFcn();
+                    if wait>0, obj.WaitFcn(wait); end
+                    receipt=obj.write(obj.Held(1));
+                    obj.Held(1)=[]; obj.Held=obj.Held(:);
+                    obj.enqueue(receipt);
+                end
                 if isfinite(obj.ResetDue)
                     % Keep the last code (e.g. run end) up for its full width.
                     wait=obj.ResetDue-obj.ClockFcn();
@@ -198,6 +241,11 @@ classdef SerialTriggerBackend < ephys.TriggerBackend
             obj.PortFcn('Write',obj.Port,uint8(0),blocking);
             obj.ResetDue=NaN;
             obj.ResetCount=obj.ResetCount+1;
+            obj.LastResetAt=obj.ClockFcn();
+        end
+        function busy=linesBusy(obj)
+            % A code is up, or the lines returned to 0 too recently.
+            busy=isfinite(obj.ResetDue)||obj.ClockFcn()<obj.LastResetAt+obj.MinLowS;
         end
         function removePending(obj,ix)
             % Deleting the last element leaves 1x0; keep a column so that

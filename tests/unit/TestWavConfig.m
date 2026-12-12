@@ -5,13 +5,13 @@ classdef TestWavConfig < matlab.unittest.TestCase
             tc.verifyEqual(string(c.markers.backend),"wav");
             tc.verifyEqual(string(c.markers.memory_backend),"dummy");
             tc.verifyFalse(any(isfield(c.markers,{'codes','profile','pulse'})));
-            tc.verifyFalse(c.markers.video_offset_enabled);
+            tc.verifyFalse(isfield(c.markers,'video_offset_enabled'));   % no offset triggers
             tc.verifyTrue(c.markers.blank_enabled);
             tc.verifyTrue(c.markers.run_boundary_enabled);
             tc.verifyEqual(string(c.markers.waveforms.run_start),"TrigP08.wav");
             tc.verifyEqual(string(c.markers.waveforms.run_end),"TrigN08.wav");
             tc.verifyEqual(string(c.markers.waveforms.video_onset),"TrigP16.wav");
-            tc.verifyEqual(string(c.markers.waveforms.video_offset),"TrigN16.wav");
+            tc.verifyEqual(string(c.markers.waveforms.video_response),"TrigN16.wav");
             tc.verifyEqual(string(c.markers.wav.directory),"assets/triggers");
             tc.verifyEmpty(c.markers.wav.device_index);
             tc.verifyEqual(c.markers.wav.output_channel,2);
@@ -116,14 +116,13 @@ classdef TestWavConfig < matlab.unittest.TestCase
         function capacityCountsOnsetsAndRunBoundaries(tc)
             c=TestWavConfig.config();
             c.schedule=repmat("blank",84,1);
+            % 84 onsets, 2 run boundaries and room for 4 key presses per trial,
+            % plus half again as margin.
             [~,~,capacity]=ephys.logCapacity(c);
-            tc.verifyEqual(capacity,86+100);
-            c.markers.video_offset_enabled=true;
-            [~,~,capacity]=ephys.logCapacity(c);
-            tc.verifyEqual(capacity,170+100);
+            tc.verifyEqual(capacity,422+211);
             c.markers.blank_enabled=false;
             [~,~,capacity]=ephys.logCapacity(c);
-            tc.verifyEqual(capacity,2+100);
+            tc.verifyEqual(capacity,338+169);
         end
         function reservationWindowsMustFitThePhase(tc)
             c=TestWavConfig.config();
@@ -133,9 +132,6 @@ classdef TestWavConfig < matlab.unittest.TestCase
             tc.verifyError(@() ephys.validateConfig(bad),'ephys:TriggerLead');
             bad=c; bad.protocol.video_final_fixation_s=0;
             ephys.validateConfig(bad);
-            bad=c; bad.markers.video_offset_enabled=true;
-            bad.protocol.video_duration_s=.05;
-            tc.verifyError(@() ephys.validateConfig(bad),'ephys:TriggerSpacing');
         end
     end
     methods (Static)

@@ -4,6 +4,7 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
         Folder
         SteadyFlip = false % display.steady_flip for createJob; held unless a test sets it.
         FinalSeconds = 0 % Final baseline duration for createJob.
+        ResponseSeconds = 0 % protocol.video_response_s for createJob.
     end
     methods (TestMethodSetup)
         function isolateDevices(tc)
@@ -131,7 +132,7 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
             job.run();
             markers=job.Triggers.records();
             tc.verifyEqual(sort([markers.event_type]), ...
-                sort(["run_start","blank_onset","blank_offset","blank_onset","blank_offset","run_end"]));
+                sort(["run_start","blank_onset","blank_onset","run_end"]));
             rows=job.Log.flipRecords();
             for k=1:numel(markers)
                 m=markers(k);
@@ -144,7 +145,7 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
                 lead=m.planned_audio_getsecs-flip.requested_deadline_getsecs;
                 tc.verifyGreaterThan(lead,0,char(m.event_type));
                 tc.verifyLessThanOrEqual(lead,job.IFI+1e-9,char(m.event_type));
-                if any(m.event_type==["blank_onset","blank_offset"])
+                if m.event_type=="blank_onset"
                     % Trial boundaries request half a refresh early, in every trial.
                     tc.verifyEqual(lead,.5*job.IFI,'AbsTol',1e-9,char(m.event_type));
                 end
@@ -217,9 +218,9 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
                 job.close();   % as runSession does: the port closes with the session
                 markers=job.Triggers.records();
                 rows=job.Log.flipRecords();
-                tc.verifyEqual([markers.status],repmat("complete",1,6));
-                tc.verifyEqual(port.codes(),[1 4 6 4 6 2]);
-                tc.verifyEqual([markers.serial_code],[1 4 6 4 6 2]);
+                tc.verifyEqual([markers.status],repmat("complete",1,4));
+                tc.verifyEqual(port.codes(),[1 4 4 2]);
+                tc.verifyEqual([markers.serial_code],[1 4 4 2]);
                 for k=1:numel(markers)
                     flip=rows([rows.flip_seq]==markers(k).associated_flip_seq);
                     tc.verifyNumElements(flip,1);
@@ -335,6 +336,81 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
         end
     end
     methods (Access=private)
+        function responsePhaseFollowsEachOffsetBeforeThePostFixation(tc)
+            % protocol.video_response_s: fixation from the offset Flip, then
+            % the post-fixation; the next trial starts one post-fixation later.
+            tc.ResponseSeconds=.1;
+            job=tc.createJob(.2,true);
+            job.run();
+            events=job.Log.eventRecords();
+            rows=job.Log.flipRecords();
+            offsets=events([events.event_type]=="blank_offset");
+            ends=events([events.event_type]=="response_end");
+            tc.verifyNumElements(ends,2);
+            tc.verifyEqual([offsets.phase],["response" "response"]);
+            for k=1:2
+                % The response phase ends on its grid, one response duration on.
+                tc.verifyEqual(ends(k).onset_getsecs,offsets(k).onset_getsecs+.1,'AbsTol',job.IFI+1e-9);
+                tc.verifyEqual(ends(k).planned_onset_getsecs,offsets(k).onset_getsecs+.1,'AbsTol',1e-9);
+                inPhase=rows([rows.trial_nr]==offsets(k).trial_nr & [rows.phase]=="response");
+                tc.verifyGreaterThan(numel(inPhase),1);   % refreshed through the phase
+            end
+            starts=events([events.event_type]=="pre_fixation_onset");
+            tc.verifyEqual(starts(2).onset_getsecs,ends(1).onset_getsecs+.02,'AbsTol',job.IFI+1e-9);
+        end
+        function judgmentKeyIsLoggedAsAVideoJudgment(tc)
+            % The forward key is logged as a video_judgment; scoring happens
+            % after the run (ephys.videoJudgmentPerformance). A press inside a
+            % blank's answer window (onset to the end of the response phase)
+            % also sends a response trigger; one outside any window does not.
+            % The simulated session is deterministic: a first run gives the
+            % blank's times for the presses of the next runs.
+            job=tc.createJob(.2,true);
+            job.run();
+            events=job.Log.eventRecords();
+            blankOnset=events(find([events.event_type]=="blank_onset",1)).onset_getsecs;
+            preFixation=events(find([events.event_type]=="pre_fixation_onset",1)).onset_getsecs;
+            for k=1:2
+                TestFixedFixationRuntime.sim('reset');
+                TestFixedFixationRuntime.sim('set','pressKey',"rightarrow");
+                inBlank=k==1;
+                pressAt=preFixation+.05;
+                if inBlank, pressAt=blankOnset+.05; end
+                TestFixedFixationRuntime.sim('set','pressAt',pressAt);
+                job=tc.createJob(.2,true);
+                job.run();
+                events=job.Log.eventRecords();
+                judgments=events([events.event_type]=="video_judgment");
+                tc.verifyNumElements(judgments,1);
+                tc.verifyEqual(judgments.response,"rightarrow");
+                tc.verifyEqual(judgments.response_type,"forward");
+                tc.verifyGreaterThanOrEqual(judgments.input_getsecs,pressAt);
+                markers=job.Triggers.records();
+                response=markers([markers.event_type]=="video_response");
+                if inBlank
+                    tc.verifyNumElements(response,1);
+                    tc.verifyEqual(response.trigger_key,"video_response_forward");
+                    tc.verifyEqual(response.condition,"blank");
+                    tc.verifyEqual(response.input_getsecs,judgments.input_getsecs);
+                    tc.verifyEqual(judgments.marker_event_id,response.event_id);
+                else
+                    tc.verifyEmpty(response);   % pre-fixation: no window open
+                    tc.verifyEqual(judgments.marker_event_id,"");
+                end
+                % Blanks need no answer: no feedback dot, no feedback event.
+                tc.verifyEqual(TestFixedFixationRuntime.sim('state').ovals,0);
+                tc.verifyFalse(any([events.event_type]=="no_response_feedback"));
+            end
+            % Any other key stays an ordinary key press.
+            TestFixedFixationRuntime.sim('reset');
+            TestFixedFixationRuntime.sim('set','pressKey',"x");
+            TestFixedFixationRuntime.sim('set','pressAt',blankOnset+.05);
+            job=tc.createJob(.2,true);
+            job.run();
+            events=job.Log.eventRecords();
+            tc.verifyEmpty(events([events.event_type]=="video_judgment"));
+            tc.verifyTrue(any([events.event_type]=="key_press" & [events.response]=="x"));
+        end
         function writeStub(tc,name,lines)
             fid=fopen(fullfile(tc.Folder,char(name+".m")),'w');
             guard=onCleanup(@() fclose(fid)); %#ok<NASGU>
@@ -354,7 +430,6 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
             c.eyelink.enabled=false;
             c.markers.run_boundary_enabled=false;
             c.markers.blank_enabled=false;
-            c.markers.video_offset_enabled=false;
             c.markers.fixation_onset_enabled=false;
             c.playback.startup_preload_movies=0;
             c.protocol.video_initial_fixation_s=initialSeconds;
@@ -363,13 +438,13 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
             c.protocol.video_pre_fixation_s=.2;
             c.protocol.video_duration_s=.2;
             c.protocol.video_post_fixation_s=.02;
+            c.protocol.video_response_s=tc.ResponseSeconds;
             if withMarkers
                 % Two blanks: the second onset follows a blank, as in the
                 % trials whose PTB prediction drifted on the Windows laptop.
                 c.schedule=["blank";"blank"];
                 c.markers.run_boundary_enabled=true;
                 c.markers.blank_enabled=true;
-                c.markers.video_offset_enabled=true;
             end
             c.paths.output_root=tempname(tc.Folder);
             if nargin>=4 && ~isempty(runOutput)
@@ -390,6 +465,12 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
             if job.CurrentRunPhase=="instruction" && ~state.spaceSent
                 key="space"; time=state.time;
                 TestFixedFixationRuntime.sim('set','spaceSent',true);
+                return;
+            end
+            if state.time>=state.pressAt
+                % One participant key press at a set time.
+                key=state.pressKey; time=state.time;
+                TestFixedFixationRuntime.sim('set','pressAt',Inf);
                 return;
             end
             if state.time>=state.quitAt
@@ -414,7 +495,8 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
                         'windows',[],'requests',[],'draws',0, ...
                         'stallOnDraw',0,'stallSeconds',0,'stallEachDraw',0,'quitAt',Inf, ...
                         'imagingMode',0,'waitOvershoot',0,'macBackend',false,'spaceSent',false, ...
-                        'quitWhenReserved',false,'blend',{{'GL_ONE','GL_ZERO'}});
+                        'quitWhenReserved',false,'blend',{{'GL_ONE','GL_ZERO'}}, ...
+                        'pressKey',"",'pressAt',Inf,'ovals',0);
                 case "state"
                     varargout={state};
                 case "set"
@@ -452,7 +534,9 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
                                 state.time=state.time+state.stallSeconds;
                             end
                             state.time=state.time+state.stallEachDraw;
-                        case {"filloval","drawline","drawingfinished","textsize","drawtexture"}
+                        case "filloval"
+                            state.ovals=state.ovals+1;
+                        case {"drawline","drawingfinished","textsize","drawtexture"}
                         case "maketexture"
                             varargout={20};
                         case "drawlines"

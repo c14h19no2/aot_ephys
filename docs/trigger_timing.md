@@ -385,8 +385,9 @@ photodiode can.
 On the Windows test laptop the first video after a blank (and trial 1)
 lit up with a different delay after its Flip than the other videos, by a
 few milliseconds or by a whole refresh, while the triggers and Flips
-themselves stayed on plan. Before those onsets the screen shows unchanged
-fixation for about 4.6 s (1.1 s before other videos). Giving every video
+themselves stayed on plan. With the trial timing of those tests (no response
+phase yet), the screen showed unchanged fixation for about 4.6 s before
+those onsets, and 1.1 s before other videos. Giving every video
 trial the same movie loading did not remove the difference.
 
 Unchanged screen content is not the cause either: in a test run a small
@@ -395,8 +396,8 @@ stayed the same, and the first videos after blanks still lit up a refresh
 sooner than the others. That test setting has since been removed.
 
 The remaining difference was movie playback: before other videos a movie
-was playing until about 1.1 s earlier, before the first video after a blank
-none for about 4.6 s. So the video task (native playback) plays a movie
+had played until about 1.1 s earlier (now 2.7 s, with the response phase),
+before the first video after a blank none for several seconds. So the video task (native playback) plays a movie
 hidden whenever the screen shows a blank: every blank trial loads the run's
 first scheduled movie like a video trial (startup preload and lookahead
 included), starts it at the blank onset, decodes and draws it on every
@@ -424,8 +425,9 @@ serial port in `markers.serial.port` (for example `COM3`, a BioSemi USB
 trigger interface or another USB-to-TTL box that puts the byte on the
 recording system's trigger lines),
 through Psychtoolbox's IOPort. The bytes are in `markers.serial.codes`
-(defaults: run start 1, run end 2, video onset 3, blank onset 4, video
-offset 5, blank offset 6, fixation onset 7).
+(defaults: run start 1, run end 2, video onset 3, blank onset 4, fixation
+onset 7, forward response 8, backward response 9; 5 and 6 belonged to the
+removed offset triggers).
 
 How it relates to the WAV timing:
 
@@ -462,6 +464,41 @@ How it relates to the WAV timing:
   constant with the photodiode (section 9); `analyze_aot_ephys_photodiode`
   treats every recorded pulse of a serial run as positive and does not
   expect two amplitude classes.
+
+**Response triggers.** In the video task every forward/backward judgment
+key press inside a video's or blank's answer window (its onset to the end
+of the response phase, `protocol.video_response_s`) sends a trigger with
+every backend; presses outside it are logged only, so no response trigger falls
+in the post-fixation or the next pre-fixation, before the next onset. The
+trigger is the WAV pulse `TrigN16.wav`
+(`markers.waveforms.video_response`, shared by both directions) and, with
+serial or both, a byte (`video_response_forward` 8,
+`video_response_backward` 9). It goes out when the program reads the
+press, at the next refresh (or after a movie load, which can take a few
+hundred milliseconds), not at the press itself.
+
+- The WAV pulse plays at once. Because an immediate start can land up to
+  `minimum_lead_s` later on the device, a press within that time before a
+  booked pulse (an onset) has its pulse booked just after that pulse
+  instead, flagged `response_moved_after_booked_pulse` in
+  `audio_qc_flags`. Onsets are booked at least `minimum_lead_s` ahead, so a
+  later onset never meets a response pulse. A press while the previous
+  response pulse is still booked or playing gets no WAV pulse (logged as a
+  QC failure, or `wav_response_not_played` with both, where its byte still
+  goes out).
+- If another code is still on the serial lines, the byte waits until they
+  have returned to 0 for 2 ms, so the two codes stay separate on the
+  recording; an onset byte never waits for a response.
+
+Each `video_response` row in the markers file has the press time
+(`input_getsecs`, the keyboard queue's timestamp), the pulse start
+(`audio_start_getsecs`) and the byte write time (`serial_write_getsecs`);
+the serial summary after the run prints the press-to-byte delay, and the
+judgment event in the events file names the row (`marker_event_id`). For
+reaction times, use `input_getsecs`, or subtract the logged delay from the
+recorded trigger. A failed response trigger is logged and does not stop
+the run. Video and blank offsets send no trigger; their actual Flip times
+are logged.
 
 The audio settings (`markers.waveforms`, `markers.wav`) stay in the
 configuration and are not used by a serial run; `max_sync_error_s` remains

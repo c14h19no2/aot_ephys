@@ -1,11 +1,13 @@
 function choice = runRequestDialog(varargin)
 %RUNREQUESTDIALOG Ask for site, subject, session, run, task and Overwrite.
 % The first row selects a site file in config/ (default: the one selected in
-% config/active_site.yml) and shows its screen size, resolution, refresh rate
-% and the viewing distance for the target movie size. Start writes a different
-% chosen site to config/active_site.yml, so the run uses it; Cancel changes
-% nothing. Returns a struct with site, subject, session, run, task and
-% overwrite, or [] when cancelled. Each entry is checked with
+% config/active_site.yml) and shows its screen size, resolution and refresh
+% rate. Distance is the eye-to-screen distance for this run, preset from the
+% site (display.viewing_distance_cm, default 60); the line under it shows the
+% movie's angle and size on the screen at that distance. Start writes a
+% different chosen site to config/active_site.yml, so the run uses it; Cancel
+% changes nothing. Returns a struct with site, viewing_distance, subject,
+% session, run, task and overwrite, or [] when cancelled. Each entry is checked with
 % ephys.previewRunRequest, which also receives any extra name-value arguments
 % (SubjectMap); a Site argument preselects that site. Start stays disabled until
 % the site file is valid and the request is valid. A run that already has an
@@ -30,16 +32,20 @@ if strlength(site)>0
         selected = numel(sites.paths);
     end
 end
-fig = uifigure('Name','AOT ephys run','Position',[100 100 560 360]);
+fig = uifigure('Name','AOT ephys run','Position',[100 100 560 390]);
 movegui(fig,'center');
-% Rows 3-4 (viewing distance, site notes) are sized to their text in changeSite.
-grid = uigridlayout(fig,[12 2],'ColumnWidth',{64,'1x'}, ...
-    'RowHeight',{22,16,16,0,4,22,22,22,22,22,'1x',26},'RowSpacing',4, ...
+% Rows 4-5 (movie size at the distance, site notes) are sized to their text.
+grid = uigridlayout(fig,[13 2],'ColumnWidth',{64,'1x'}, ...
+    'RowHeight',{22,16,22,16,0,4,22,22,22,22,22,'1x',26},'RowSpacing',4, ...
     'Padding',[10 8 10 8]);
 uilabel(grid,'Text','Site');
 siteField = uidropdown(grid,'Tag','site');
 siteInfo = uilabel(grid,'Text','','Tag','site_info');
 siteInfo.Layout.Column = 2;
+uilabel(grid,'Text','Distance');
+distanceField = uieditfield(grid,'numeric','Limits',[1 1000],'Value',60, ...
+    'ValueDisplayFormat','%g cm (eye to screen)','HorizontalAlignment','left', ...
+    'Tag','viewing_distance');
 viewingLabel = uilabel(grid,'Text','','WordWrap','on','VerticalAlignment','top', ...
     'FontWeight','bold','Tag','viewing');
 viewingLabel.Layout.Column = 2;
@@ -80,6 +86,7 @@ else
     siteField.Value = char(sites.paths(selected));
 end
 siteField.ValueChangedFcn = @(~,~) changeSite();
+distanceField.ValueChangedFcn = @(~,~) changeDistance();
 subjectField.ValueChangingFcn = @(~,event) refresh(event.Value);
 subjectField.ValueChangedFcn = @(~,~) refresh();
 for field = {sessionField,runField}
@@ -127,21 +134,39 @@ drawnow;
             siteInfo.Text = lines(1);
             siteNotes.Text = notes;
             siteNotes.FontColor = levelColor(level);
-            [text,viewingLevel] = ephys.viewingDistanceText(summary.viewing);
-            viewingLabel.Text = text;
-            viewingLabel.FontColor = levelColor(viewingLevel);
+            % The site's distance (default 60) presets this run's.
+            if isfinite(summary.viewing_distance_cm)
+                distanceField.Value = summary.viewing_distance_cm;
+                showViewing(summary);
+            else
+                % No distance in the YAML: the run uses the one entered here.
+                showViewing(ephys.siteSummary(chosen,distanceField.Value));
+            end
             siteReady = strlength(summary.error)==0;
         end
         % Short lines take one row; longer warnings wrap onto a second one.
-        grid.RowHeight{3} = textHeight(viewingLabel.Text,64);
-        grid.RowHeight{4} = textHeight(siteNotes.Text,72);
+        grid.RowHeight{5} = textHeight(siteNotes.Text,72);
         refresh();
+    end
+
+    function changeDistance()
+        % The movie's size on this screen at the distance entered.
+        if isempty(sites.paths), return; end
+        showViewing(ephys.siteSummary(siteField.Value,distanceField.Value));
+    end
+
+    function showViewing(summary)
+        [text,viewingLevel] = ephys.viewingDistanceText(summary.viewing);
+        viewingLabel.Text = text;
+        viewingLabel.FontColor = levelColor(viewingLevel);
+        grid.RowHeight{4} = textHeight(viewingLabel.Text,64);
     end
 
     function [preview,values] = refresh(subjectText)
         % Show the output folder and schedule for the current entries.
         if nargin<1, subjectText = subjectField.Value; end
-        values = struct('site',"",'subject',strtrim(string(subjectText)), ...
+        values = struct('site',"",'viewing_distance',distanceField.Value, ...
+            'subject',strtrim(string(subjectText)), ...
             'session',sessionField.Value,'run',runField.Value, ...
             'task',string(taskField.Value),'overwrite',overwriteField.Value);
         if ~isempty(sites.paths), values.site = string(siteField.Value); end

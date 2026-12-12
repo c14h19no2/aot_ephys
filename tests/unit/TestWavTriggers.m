@@ -264,12 +264,34 @@ classdef TestWavTriggers < matlab.unittest.TestCase
             s.wav.directory=directory;
             tc.verifyError(@() ephys.loadTriggerWaveforms(s),'ephys:TriggerWaveform');
         end
+        function responsePulsesShareTrigN16AndNeverStopTheRun(tc)
+            % WAV only: a judgment press plays TrigN16 at once; a second press
+            % while that pulse is still pending gets no pulse, is logged as a
+            % QC failure, and the run goes on.
+            audio=FakeWavAudio();
+            o=ephys.TriggerOutput(TestWavTriggers.settings(),TestWavTriggers.backend(audio),30,@() audio.Now);
+            cleanup=onCleanup(@() delete(o)); %#ok<NASGU>
+            o.open();
+            c=ephys.context("video",1,"movie_fw.mp4");
+            r=o.emit("video_response",c,[],9.99,"forward");
+            tc.verifyEqual([r.trigger_key r.waveform_file],["video_response_forward" "TrigN16.wav"]);
+            tc.verifyEqual(r.input_getsecs,9.99);
+            tc.verifyWarning(@() o.emit("video_response",c,[],9.995,"backward"),'ephys:ResponseTrigger');
+            rows=o.records();
+            tc.verifyEqual(rows(2).status,"failed");
+            tc.verifyTrue(rows(2).qc_only_failure);
+            audio.Now=10.05; o.poll();
+            rows=o.records();
+            tc.verifyEqual(rows(1).status,"complete");
+            tc.verifyEqual(rows(1).audio_start_getsecs,10,'AbsTol',1e-9);
+            o.close();   % no error: the failed response is a QC finding
+        end
     end
     methods (Static)
         function s=settings()
             s=struct('backend',"wav",'memory_backend',"dummy", ...
                 'waveforms',struct('run_start','TrigP08.wav','run_end','TrigN08.wav', ...
-                    'video_onset','TrigP16.wav','video_offset','TrigN16.wav'), ...
+                    'video_onset','TrigP16.wav','video_response','TrigN16.wav'), ...
                 'wav',struct('directory','assets/triggers','device_index',[], ...
                     'device_name','','sample_rate_hz',48000,'channels',2,'output_channel',2,'gain',.5, ...
                     'latency_class',2,'minimum_lead_s',.1,'minimum_low_s',.01, ...

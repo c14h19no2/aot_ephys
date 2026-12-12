@@ -1,5 +1,73 @@
 # Changes
 
+## 2026-12-12 — Fixed 60 cm viewing distance
+
+- New `display.viewing_distance_cm: 60`. The movie (and the memory pictures
+  and the fixation) is now sized so that it covers `stimulus.target_size_deg`
+  (14.42 x 8.14 deg) at 60 cm: 2 x 60 x tan(angle/2) cm per axis (15.18 x
+  8.54 cm), converted to pixels with the site's `display.screen_size_cm` and
+  `resolution_px`. On the Windows test laptop that is 941 x 529 px instead of
+  the full 1920 x 1080 window. Before, the movie filled the window and the
+  run dialog only suggested a distance.
+- The run dialog shows the fixed distance and the movie's angle and size on
+  the screen. A run refuses to start if the movie would not fit the screen.
+  Without `display.screen_size_cm` the movie fills the window, with a
+  warning in the dialog and in MATLAB; a Debug window (not full screen) is
+  also filled. `viewing_distance_cm: null` restores the window fit.
+- The distance can be changed per run: the run dialog has a Distance field,
+  preset from the site (60 cm by default), and its movie-size line follows
+  the value entered; from the command line, `'ViewingDistance',cm`. The
+  distance used is saved in the resolved config and the manifest.
+
+## 2026-12-12 — Forward/backward judgment in the video task
+
+- In the video task (and the practice task) the participant judges each
+  movie as forward or backward: the right arrow for forward and the left
+  arrow for backward by default, set by `input.video_forward_key` and
+  `input.video_backward_key`. The instruction screen names the keys set.
+  Presses are read with the existing keyboard queue on every refresh and
+  logged as `video_judgment` events.
+- Protocol change: a response phase of fixation, `protocol.video_response_s`
+  (1.5 s), follows every video and blank before the post-fixation, which
+  grows from 0.1 to 0.2 s, so each trial lasts 5.2 s instead of 3.6 s and
+  the answer window is 4.0 s. The offset Flip opens the
+  `response` phase, and a `response_end` event marks the post-fixation
+  start. The hidden movie before trial 1 now ends one response phase plus
+  one post-fixation before the initial fixation ends.
+- After the run, each press goes to the last onset before it: the first
+  press in a video's answer window (onset to the end of the response phase)
+  is that video's answer; later presses, presses after the window and
+  presses during blanks are counted but not scored. The terminal prints a
+  VIDEO JUDGMENT PERFORMANCE block with the accuracy (overall, forward,
+  backward) and the median RT; the manifest saves it as `video_judgment`,
+  and `*_judgments.tsv` has one row per trial (a blank's row records its
+  presses, unscored).
+- No-answer feedback: when a video's answer window ends without a judgment
+  key, a red dot (`stimulus.fixation.no_response_dot_diameter_deg`, 0.09135,
+  half the surround; `no_response_dot_rgb255`) covers the fixation's centre
+  during that trial's post-fixation, logged as a `no_response_feedback`
+  event. Presses still queued are read just before that frame is drawn.
+  Blanks need no answer and get no dot.
+- Response triggers: every judgment key press inside a video's or blank's
+  answer window (onset to the end of the response phase) sends a trigger
+  with every backend; presses outside any window send none. Blank presses
+  are triggered and recorded, never scored: the WAV pulse `TrigN16.wav` (new `markers.waveforms`
+  entry `video_response`, shared by both directions) and, with serial or
+  both, a byte `video_response_forward` 8 or `video_response_backward` 9
+  (new entries in `markers.serial.codes`). It goes out when the press is
+  read, at the next refresh. A WAV pulse that could overlap a booked pulse
+  is booked just after it (flagged `response_moved_after_booked_pulse`); a
+  byte waits while another code is on the lines until they have been 0 for
+  2 ms. Onset triggers never wait for a response. Each `video_response` row
+  in the markers file has the press time and the trigger times, the serial
+  summary prints the press-to-byte delay, and the judgment event names its
+  row. A failed response trigger is logged and does not stop the run.
+- Movie and blank offsets no longer send a trigger, and the
+  `markers.video_offset_enabled` switch is gone; offsets are still logged
+  with their actual Flip times. `TrigN16.wav`, which offsets used, now marks
+  responses. The serial codes `video_offset` (5) and `blank_offset` (6) are
+  removed. Older runs with offset triggers still load and analyse as before.
+
 ## 2026-11-12 — Hidden movie in blanks and before trial 1
 
 - Design change for the video task with native playback: every blank

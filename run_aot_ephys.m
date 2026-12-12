@@ -1,10 +1,13 @@
 function [outputDir,status] = run_aot_ephys(subject,sessionNumber,runNumber,varargin)
 %RUN_AOT_EPHYS Run scanner-free AOT with named WAV triggers and timing logs.
 % Default Site comes from config/active_site.yml; explicit Site overrides it.
-% out = run_aot_ephys() asks for site, subject, session, run, task and Overwrite;
+% out = run_aot_ephys() asks for site, viewing distance, subject, session,
+% run, task and Overwrite;
 % Start makes the chosen site the one in config/active_site.yml.
 % out = run_aot_ephys(sub,ses,run[,recordingNumber],'Name',value,...)
 % Example: run_aot_ephys(1,1,8,2) repeats run 8 into a record-02 folder.
+% 'ViewingDistance',cm sets the eye-to-screen distance for this run (default:
+% display.viewing_distance_cm in the YAML, 60); the movie is sized for it.
 % A run name already recorded today or on an earlier day stops unless
 % 'Overwrite',true: today's folder is then renamed _replaced-<time>, and
 % earlier days' folders are left as they are.
@@ -20,7 +23,8 @@ if nargin==0
         return;
     end
     [outputDir,status] = run_aot_ephys(choice.subject,choice.session,choice.run, ...
-        'Task',choice.task,'Overwrite',choice.overwrite);
+        'Task',choice.task,'Overwrite',choice.overwrite, ...
+        'ViewingDistance',choice.viewing_distance);
     return;
 end
 request = ephys.resolveRunRequest(subject,sessionNumber,runNumber,varargin{:});
@@ -29,6 +33,7 @@ task = request.task;
 schedulePath = request.schedule_path;
 [config,provenance] = ephys.loadConfig(task,schedulePath, ...
     request.site_path,p.Debug,p.Answers,request.site_selection_path);
+config = ephys.applyViewingDistance(config,p.ViewingDistance);
 config.run_identity = request.identity;
 % A run already recorded on another day also needs Overwrite; its earlier
 % folder is left as it is.

@@ -32,6 +32,9 @@ function initialize(obj,config,provenance,runId,backend)
         end
     end
     obj.Triggers = ephys.TriggerOutput(config.markers,backend,maxMarkers);
+    % Judgment key presses get a trigger with every video backend: the
+    % video_response WAV pulse and/or the serial byte (a software row with dummy).
+    obj.ResponseTriggers = config.task_kind == "video";
     obj.Eye = ephys.EyeLinkAdapter(config);
     % The answer key is built here, before the display opens.
     obj.Answers = containers.Map('KeyType','char','ValueType','char');

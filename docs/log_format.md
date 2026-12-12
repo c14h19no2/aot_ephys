@@ -32,6 +32,23 @@ manifest 的 `native_trials` 保存每次呈现的解码 PTS、推定源帧顺�
 （对数线性校正）、`median_rt_s`，以及答案来源 `answer_source`（`session_video_schedules`、
 `answer_file` 或 `none`）。未作答或没有答案的图片不计分，相应数值为空（未知）。
 用于生成答案的视频日程列在 resolved config 的 `answer_schedules` 中，并复制到 `sources/`。
+
+视频任务中，正放／倒放判断键在 events TSV 中记为 `video_judgment`（`response` 为键名，`response_type` 为
+`forward` 或 `backward`，`input_getsecs` 为按键时间），其他按键仍为 `key_press`。run 结束后按时间把每次判断
+分配给其之前最近的 onset：回答窗口（视频 onset 至反应阶段结束，即该 trial 的 `response_end` 事件）内的第一次
+按键为该视频的回答，之后的按键为重复，窗口之后、blank 期间或第一个 trial 之前的按键不计分。每个视频／blank
+结束后的 offset Flip 属于 `response` 阶段（`video_response_s` 为 0 时属于 `post_fixation`），`response_end` 事件
+记录后注视开始的 Flip。视频回答窗口内没有按键时，`no_response_feedback` 事件记录红色反馈点出现的后注视 Flip
+（整个后注视期间显示）。`*_judgments.tsv` 每个 trial 一行（blank 行的 `condition` 为 `blank`，记录其窗口内第一次
+按键但不计分，`correct` 为空）：`trial_nr`、`video_file`、`condition`、
+`onset_getsecs`、`window_end_getsecs`、`response`、`response_type`、`response_getsecs`、`rt_s`（自视频 onset）、
+`correct`（1／0，未作答为空）、`extra_presses`、`late_presses`。manifest 的 `video_judgment` 保存汇总：呈现、作答、未作答数，
+`accuracy`（正确／作答）、`accuracy_all`（未作答算错）、正放与倒放各自的数目与正确率、`median_rt_s`，
+以及未计分按键数。视频或 blank 回答窗口内的每次判断按键还在 markers TSV 中有一行 `video_response`（`trigger_key` 为
+`video_response_forward` 或 `video_response_backward`，WAV 波形 `TrigN16.wav`，serial 字节 8／9）：
+`input_getsecs` 为按键时间，`audio_start_getsecs` 为 WAV 脉冲开始时间，`serial_write_getsecs` 为字节写出时间；
+WAV 脉冲因避让已预约脉冲而后移时，`audio_qc_flags` 含 `response_moved_after_booked_pulse`。
+判断事件的 `marker_event_id` 指向该行。视频／blank offset 不发送 trigger。
 加载界面不计入开头基线；基线在 Space 确认之后独立开始。
 
 `startup_loading_start/end`、`startup_movie_load_start/end` 和 `loading` 阶段 Flip

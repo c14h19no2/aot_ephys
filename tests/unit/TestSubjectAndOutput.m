@@ -151,9 +151,11 @@ classdef TestSubjectAndOutput < matlab.unittest.TestCase
         function previewIncludesTheViewingDistanceOfTheSite(tc)
             [site,~]=tc.siteWithOutput();
             args={'Site',site,'SubjectMap',TestSubjectAndOutput.mapFixture()};
+            settings=ephys.readYaml(site);
+            settings.display=rmfield(settings.display,'screen_size_cm');
+            yaml.dumpFile(site,settings,'block');
             p=ephys.previewRunRequest("patientname",1,8,args{:});
             tc.verifyEqual(p.viewing.status,"no_screen_size");
-            settings=ephys.readYaml(site);
             settings.display.screen_size_cm={30,16.875};
             yaml.dumpFile(site,settings,'block');
             p=ephys.previewRunRequest("patientname",1,8,args{:});

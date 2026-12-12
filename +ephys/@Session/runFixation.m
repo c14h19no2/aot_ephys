@@ -33,10 +33,11 @@ function runFixation(obj,phase,duration)
     elseif phase == "initial_fixation" && strlength(obj.BlankStandIn)>0
         % Hidden movie (ephys.blankStandIn): trial 1 follows recent movie
         % playback like every other video. The hidden movie plays for one
-        % video duration, ending one post-fixation before the baseline ends,
-        % as a movie ends that long before the next trial starts.
+        % video duration, ending one response phase plus one post-fixation
+        % before the baseline ends, as a movie ends that long before the
+        % next trial starts.
         c = obj.Config;
-        playEnd = max(0,duration-c.protocol.video_post_fixation_s);
+        playEnd = max(0,duration-c.protocol.video_response_s-c.protocol.video_post_fixation_s);
         playStart = max(0,playEnd-c.protocol.video_duration_s);
         obj.checkQuit(ctx,phase);
         obj.repeatFixation(ctx,phase,onsetFlip,playStart);

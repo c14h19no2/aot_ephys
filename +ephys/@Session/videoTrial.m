@@ -1,5 +1,8 @@
 function videoTrial(obj,trialNr,movieName,preparedContext)
-%VIDEOTRIAL Present pre-fixation, movie/blank, and post-fixation in order.
+%VIDEOTRIAL Present pre-fixation, movie/blank, response and post-fixation in order.
+% The forward/backward answer window opens at a video's or blank's onset and
+% closes at the end of the response phase (protocol.video_response_s); presses
+% in it send a response trigger, and only a video's first one is scored.
     if isempty(preparedContext)
         context = obj.TrialContexts{trialNr};
         obj.prepareVideo(context,movieName);
@@ -105,21 +108,19 @@ function videoTrial(obj,trialNr,movieName,preparedContext)
             string(obj.Player.StartCommandCompletedTime);
         obj.Log.updateLastEvent(playbackEvent);
     end
+    % Presses from the onset until the response phase ends get a response
+    % trigger, in blank trials too (there they are recorded, not scored, and a
+    % blank without one gets no feedback dot).
+    obj.JudgmentWindow = [onsetFlip.stimulus_onset_getsecs Inf];
+    obj.WindowAnswered = false;
     if ~isempty(onsetMarker)
         obj.Triggers.associate(onsetMarker.event_id,obj.markerFlip(onsetFlip));
     end
     % A synchronous scheduled Flip retains queued Q input until it returns.
     obj.checkQuit(context,phase);
     % Offset removes the last frame; post-fixation starts at that actual Flip.
-    offsetMarker = [];
+    % Offsets are logged as events; no trigger marks them.
     plannedVideoOffset = onsetFlip.stimulus_onset_getsecs+config.protocol.video_duration_s;
-    if config.markers.video_offset_enabled && (~isBlank || config.markers.blank_enabled)
-        eventType = "video_offset";
-        if isBlank
-            eventType = "blank_offset";
-        end
-        [offsetMarker,plannedVideoOffset] = obj.reserveMarker(eventType,context,plannedVideoOffset);
-    end
     if hidden
         obj.repeatVideo(context,onsetFlip,config.protocol.video_duration_s,"blank");
     elseif isBlank
@@ -128,20 +129,21 @@ function videoTrial(obj,trialNr,movieName,preparedContext)
         obj.repeatVideo(context,onsetFlip,config.protocol.video_duration_s);
     end
     % This flip removes the final movie frame; its timestamp defines offset.
-    offsetFlip = obj.fixationFlip(context,"post_fixation",1,plannedVideoOffset,"off");
-    if ~isempty(offsetMarker)
-        % A serial backend writes the offset byte now; WAV was scheduled.
-        obj.Triggers.release(offsetMarker.event_id,offsetFlip.stimulus_onset_getsecs);
+    % The response phase (fixation) follows, then the post-fixation.
+    responseDuration = config.protocol.video_response_s;
+    afterPhase = "post_fixation";
+    if responseDuration > 0, afterPhase = "response"; end
+    if responseDuration == 0
+        % Without a response phase the window ends at the offset.
+        obj.decideNoResponseFeedback(context,phase,isBlank);
     end
+    offsetFlip = obj.fixationFlip(context,afterPhase,1,plannedVideoOffset,"off");
     if ~isBlank
-        event = obj.Log.event(context,"video_offset","post_fixation", ...
+        event = obj.Log.event(context,"video_offset",afterPhase, ...
             offsetFlip.stimulus_onset_getsecs,offsetFlip);
         event.planned_onset_getsecs = plannedVideoOffset;
         if config.photodiode.enabled
             event.photodiode_transition = "off";
-        end
-        if ~isempty(offsetMarker)
-            event.marker_event_id = offsetMarker.event_id;
         end
         obj.Log.updateLastEvent(event);
         obj.Player.stop();
@@ -155,18 +157,31 @@ function videoTrial(obj,trialNr,movieName,preparedContext)
             obj.Player.stop();
             obj.MovieCache.release(trialNr);
         end
-        event = obj.Log.event(context,"blank_offset","post_fixation", ...
+        obj.Log.event(context,"blank_offset",afterPhase, ...
             offsetFlip.stimulus_onset_getsecs,offsetFlip);
-        if ~isempty(offsetMarker)
-            event.marker_event_id = offsetMarker.event_id;
-            obj.Log.updateLastEvent(event);
-        end
     end
-    if ~isempty(offsetMarker)
-        obj.Triggers.associate(offsetMarker.event_id,obj.markerFlip(offsetFlip));
+    postFlip = offsetFlip;
+    if responseDuration > 0
+        obj.repeatFixation(context,"response",offsetFlip,responseDuration);
+        obj.decideNoResponseFeedback(context,"response",isBlank);
+        postFlip = obj.fixationFlip(context,"post_fixation",1, ...
+            offsetFlip.stimulus_onset_getsecs+responseDuration,"off");
     end
-    obj.repeatFixation(context,"post_fixation",offsetFlip, ...
+    % The answer window closes as the post-fixation begins.
+    obj.JudgmentWindow(2) = postFlip.stimulus_onset_getsecs;
+    event = obj.Log.event(context,"response_end","post_fixation", ...
+        postFlip.stimulus_onset_getsecs,postFlip);
+    event.planned_onset_getsecs = offsetFlip.stimulus_onset_getsecs+responseDuration;
+    obj.Log.updateLastEvent(event);
+    if obj.NoResponseFeedback
+        event = obj.Log.event(context,"no_response_feedback","post_fixation", ...
+            postFlip.stimulus_onset_getsecs,postFlip);
+        event.detail = "No forward/backward answer: feedback dot during the post-fixation";
+        obj.Log.updateLastEvent(event);
+    end
+    obj.repeatFixation(context,"post_fixation",postFlip, ...
         config.protocol.video_post_fixation_s);
-    obj.NextTrialOnset = offsetFlip.stimulus_onset_getsecs+config.protocol.video_post_fixation_s;
+    obj.NoResponseFeedback = false;
+    obj.NextTrialOnset = postFlip.stimulus_onset_getsecs+config.protocol.video_post_fixation_s;
     % The next independently prepared native occurrence remains open.
 end

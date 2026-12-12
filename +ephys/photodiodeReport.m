@@ -92,7 +92,9 @@ for k=1:numel(m)
     if ~isfinite(index), continue; end
     key=string(m(k).trigger_key);
     expectedPolarity=1; expectedClass="high";
-    if ~serial&&any(key==["run_end","video_offset"]), expectedPolarity=-1; end
+    if ~serial&&(any(key==["run_end","video_offset"])||startsWith(key,"video_response"))
+        expectedPolarity=-1;   % TrigN08, TrigN16 (offsets in older runs, responses)
+    end
     if any(key==["run_start","run_end"]), expectedClass="low"; end
     if pulses(index).polarity~=expectedPolarity
         waveformCheck(k)="polarity";

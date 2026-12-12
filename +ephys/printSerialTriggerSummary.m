@@ -6,7 +6,7 @@ function summary=printSerialTriggerSummary(markers)
 % serial - Flip compares with the event's Flip timestamp. Software
 % timestamps only: USB and device latency are not included.
 summary=struct('count',0,'minus_wav_planned_ms',[],'minus_wav_start_ms',[], ...
-    'minus_flip_ms',[],'flagged',0);
+    'minus_flip_ms',[],'flagged',0,'response_delay_ms',[]);
 if isempty(markers), return; end
 written=[markers.serial_write_getsecs];
 written=isfinite(written);
@@ -25,6 +25,10 @@ fprintf('Serial bytes: %d written; %d flagged (see serial_qc_flags).\n',summary.
 printLine('serial - WAV planned start',summary.minus_wav_planned_ms);
 if both, printLine('serial - WAV reported start',summary.minus_wav_start_ms); end
 printLine('serial - visual Flip',summary.minus_flip_ms);
+% Response bytes go out when the key press is read, at the next refresh.
+response=string({m.event_type})=="video_response";
+summary.response_delay_ms=1000*([m(response).serial_write_getsecs]-[m(response).input_getsecs]);
+printLine('response byte - key press',summary.response_delay_ms);
 end
 
 function printLine(label,values)

@@ -30,6 +30,13 @@ g.dot_diameter_px = pixels(fix.dot_diameter_deg);
 g.outline_width_px = pixels(fix.outline_width_deg);
 g.line_width_px = pixels(fix.line_width_deg);
 g.line_rgb255 = numbers(fix,'line_rgb255');
+% The no-answer feedback dot (video task), drawn over the fixation's centre.
+g.no_response_dot_diameter_px = NaN;
+g.no_response_dot_rgb255 = [255 0 0];
+if isfield(fix,'no_response_dot_diameter_deg')
+    g.no_response_dot_diameter_px = pixels(fix.no_response_dot_diameter_deg);
+    g.no_response_dot_rgb255 = numbers(fix,'no_response_dot_rgb255');
+end
 % Lines through the centre at 45 and 135 degrees, long enough to leave the window.
 reach = sum(resolution);
 c = g.center_px;
