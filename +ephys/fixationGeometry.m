@@ -40,6 +40,21 @@ end
 % Lines through the centre at 45 and 135 degrees, long enough to leave the window.
 reach = sum(resolution);
 c = g.center_px;
+% Response cue (video task): a triangle on each side of the centre, pointing
+% outward, response_arrow_size_deg long and as wide at its base, centred
+% response_arrow_offset_deg from the centre. Rows are the [x y] vertices.
+g.response_arrow_left_xy = zeros(0,2);
+g.response_arrow_right_xy = zeros(0,2);
+g.response_arrow_rgb255 = [0 0 0];
+if isfield(fix,'response_arrow_size_deg')
+    half = pixels(fix.response_arrow_size_deg)/2;
+    offset = pixels(fix.response_arrow_offset_deg);
+    g.response_arrow_right_xy = [c(1)+offset+half c(2); ...
+        c(1)+offset-half c(2)-half; c(1)+offset-half c(2)+half];
+    g.response_arrow_left_xy = [2*c(1)-g.response_arrow_right_xy(:,1) ...
+        g.response_arrow_right_xy(:,2)];
+    g.response_arrow_rgb255 = numbers(fix,'response_arrow_rgb255');
+end
 g.line_xy = [c(1)-reach c(1)+reach c(1)-reach c(1)+reach; ...
     c(2)-reach c(2)+reach c(2)+reach c(2)-reach];
 

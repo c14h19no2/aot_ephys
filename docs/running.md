@@ -197,7 +197,10 @@ phase of fixation, the answer window, of up to 2.0 s
 (`protocol.video_response_s`), then the 0.2 s post-fixation. The first
 judgment key in the response phase is that video's answer: the response
 phase ends at the next refresh and the post-fixation follows at once, with
-no feedback, so trials are shorter when answers are fast. Every press in
+no feedback, so trials are shorter when answers are fast. During a video's
+response phase a small black arrow on each side of the fixation reminds the
+participant to answer (`stimulus.fixation.response_arrow_*`); blanks show
+none. Every press in
 the window sends a response trigger, and so does every press in a blank's
 response phase: blanks need no answer, so theirs always lasts the full
 2.0 s and their presses are recorded and triggered, not scored. Presses

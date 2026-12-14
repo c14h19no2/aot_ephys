@@ -4,9 +4,10 @@ function videoTrial(obj,trialNr,movieName,preparedContext)
 % video's or blank's offset Flip and lasts up to protocol.video_response_s.
 % Presses in it send a response trigger. A video's first one is its answer
 % and ends the response phase at the next refresh; a video without one times
-% out and gets the no-answer dot in the post-fixation. A blank's response
-% phase always runs its full length and its presses are not scored. Presses
-% during the video or blank are logged only.
+% out and gets the no-answer dot in the post-fixation. A video's response
+% phase shows an arrow left and right of the fixation as a reminder. A
+% blank's response phase has no arrows, always runs its full length and its
+% presses are not scored. Presses during the video or blank are logged only.
     if isempty(preparedContext)
         context = obj.TrialContexts{trialNr};
         obj.prepareVideo(context,movieName);
@@ -136,6 +137,9 @@ function videoTrial(obj,trialNr,movieName,preparedContext)
     responseDuration = config.protocol.video_response_s;
     afterPhase = "post_fixation";
     if responseDuration > 0, afterPhase = "response"; end
+    % A video's response phase shows the response arrows from its first
+    % frame, the offset, until the post-fixation (decideNoResponseFeedback).
+    obj.ResponseCue = responseDuration > 0 && obj.scoresWindow(isBlank);
     offsetFlip = obj.fixationFlip(context,afterPhase,1,plannedVideoOffset,"off");
     if ~isBlank
         event = obj.Log.event(context,"video_offset",afterPhase, ...
@@ -193,6 +197,7 @@ function videoTrial(obj,trialNr,movieName,preparedContext)
         config.protocol.video_post_fixation_s);
     obj.NoResponseFeedback = false;
     obj.WindowScored = false;
+    obj.ResponseCue = false;
     obj.NextTrialOnset = postFlip.stimulus_onset_getsecs+config.protocol.video_post_fixation_s;
     % The next independently prepared native occurrence remains open.
 end

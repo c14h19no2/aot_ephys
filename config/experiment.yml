@@ -87,6 +87,13 @@ stimulus:
     # a dot of this size and colour covers the centre during the post-fixation.
     no_response_dot_diameter_deg: 0.09135
     no_response_dot_rgb255: [255, 0, 0]
+    # Video task: during a video's response phase (not a blank's), a filled
+    # triangle on each side of the fixation points left and right to remind
+    # the participant to answer. size is its length and base width; offset is
+    # from the fixation's centre to the triangle's centre.
+    response_arrow_size_deg: 0.2
+    response_arrow_offset_deg: 0.4
+    response_arrow_rgb255: [0, 0, 0]
 instructions:
   video: Please keep fixating at the center.
   memory: Please press J for a picture seen in the videos, or K for a picture not seen.

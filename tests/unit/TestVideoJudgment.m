@@ -93,6 +93,33 @@ classdef TestVideoJudgment < matlab.unittest.TestCase
             tc.verifyError(@() ephys.validateConfig(bad),'ephys:FixationGeometry');
             function record(varargin), calls{end+1} = varargin; end
         end
+        function responseArrowsFlankTheFixation(tc)
+            c = TestVideoJudgment.config();
+            g = ephys.fixationGeometry(c);
+            perDegree = g.dot_diameter_px/c.stimulus.fixation.dot_diameter_deg;
+            half = perDegree*c.stimulus.fixation.response_arrow_size_deg/2;
+            offset = perDegree*c.stimulus.fixation.response_arrow_offset_deg;
+            centre = g.center_px;
+            % The right triangle points right, the left one mirrors it.
+            tc.verifyEqual(g.response_arrow_right_xy, [centre(1)+offset+half centre(2); ...
+                centre(1)+offset-half centre(2)-half; centre(1)+offset-half centre(2)+half], ...
+                'RelTol',1e-3);
+            tc.verifyEqual(g.response_arrow_left_xy(:,1),2*centre(1)-g.response_arrow_right_xy(:,1),'AbsTol',1e-9);
+            tc.verifyEqual(g.response_arrow_left_xy(:,2),g.response_arrow_right_xy(:,2));
+            tc.verifyEqual(g.response_arrow_rgb255,[0 0 0]);
+            calls = {};
+            ephys.drawResponseArrows(10,g,@record);
+            tc.verifyNumElements(calls,2);
+            tc.verifyEqual(calls{1}{1},'FillPoly');
+            tc.verifyEqual(calls{1}{4},g.response_arrow_left_xy);
+            tc.verifyEqual(calls{2}{4},g.response_arrow_right_xy);
+            % An arrow over the fixation's surround is refused.
+            bad = c; bad.stimulus.fixation.response_arrow_offset_deg = 0.1;
+            tc.verifyError(@() ephys.validateConfig(bad),'ephys:FixationGeometry');
+            bad = c; bad.stimulus.fixation.response_arrow_rgb255 = {0,0,300};
+            tc.verifyError(@() ephys.validateConfig(bad),'ephys:FixationGeometry');
+            function record(varargin), calls{end+1} = varargin; end
+        end
         function judgmentKeysMustBeDistinct(tc)
             c = TestVideoJudgment.config();
             ephys.validateConfig(c);

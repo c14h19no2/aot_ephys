@@ -39,6 +39,7 @@ classdef Session < handle
         WindowAnswered = false % a judgment key was pressed inside the open window
         WindowScored = false % the open window is a video's: its answer ends the response phase
         NoResponseFeedback = false % draw the no-answer dot on fixation frames now
+        ResponseCue = false % draw the response arrows on fixation frames now
         BlankStandIn = "" % Movie played hidden in blanks and before trial 1 (ephys.blankStandIn).
         HiddenPlayer = [] % That movie while it plays hidden on fixation frames (initial fixation).
         HiddenRect = [] % Its destination rectangle.
@@ -483,6 +484,7 @@ classdef Session < handle
             % presses still queued, then show the no-answer dot after a video
             % whose answer window got no judgment key.
             obj.checkQuit(ctx,phase);
+            obj.ResponseCue = false;   % the arrows end with the response phase
             obj.NoResponseFeedback = obj.WindowScored && ~obj.WindowAnswered;
         end
 
@@ -541,6 +543,10 @@ classdef Session < handle
                 Screen('FillRect',obj.Window,background);
             end
             ephys.drawFixation(obj.Window,obj.Fixation);
+            if kind == "fixation" && obj.ResponseCue
+                % A video's response phase: arrows remind to answer.
+                ephys.drawResponseArrows(obj.Window,obj.Fixation);
+            end
             if kind == "fixation" && obj.NoResponseFeedback
                 % A video ended without an answer: the dot over the centre.
                 ephys.drawNoResponseDot(obj.Window,obj.Fixation);

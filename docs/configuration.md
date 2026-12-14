@@ -126,6 +126,7 @@ protocol:
 | `stimulus.fixation.dot_diameter_deg` / `outline_width_deg` | 黑色中心点直径（默认 0.03654°）及可选白色描边宽度（以点的边缘为中心；默认 `0`，不画描边；原说明为 0.00788°）。 |
 | `stimulus.fixation.line_width_deg` | 过中心 45° 和 135° 两条白色贯穿线的宽度（默认 0.00788°），在中心点之前绘制（点在线之上），并做抗锯齿。 |
 | `stimulus.fixation.line_rgb255` / `outline_rgb255` / `dot_rgb255` / `surround_rgb255` | 线、描边、点和底衬的颜色；底衬与背景同为 128 灰。 |
+| `stimulus.fixation.response_arrow_size_deg` / `response_arrow_offset_deg` / `response_arrow_rgb255` | 0.2 / 0.4 / `[0, 0, 0]`（黑色，与中心点一致）；视频反应阶段（自 offset 起至后注视）在注视点左右各显示一个指向外侧的实心三角形，提醒被试按键；blank 不显示。size 为三角形长度及底边宽度，offset 为注视点中心到三角形中心的距离（视角度）；箭头须在底衬之外（offset − size/2 ≥ 底衬半径）。Windows 测试笔记本 60 cm 时约 13 像素，中心距注视点 26 像素。 |
 | `stimulus.fixation.no_response_dot_diameter_deg` / `no_response_dot_rgb255` | 0.09135（底衬直径的一半）/ `[255, 0, 0]`；视频反应阶段超时（没有正放／倒放按键）时，后注视期间覆盖注视点中心的反馈点。blank trial 不显示。 |
 | `photodiode.enabled` | 光电二极管方块总开关，默认 `false`。开启后每一帧都在 `rect_px` 处画一个实心方块，位于影片、注视点和文字之上：影片显示期间（首帧 Flip 到移除末帧的 Flip）为 `on_rgb255`，其余时间（加载、指导语、基线、注视、blank、记忆图片、run 开始／结束）为 `off_rgb255`。每次 Flip 在 flips 日志记录 `photodiode_state`，影片 onset／offset 事件记录 `photodiode_transition`。 |
 | `photodiode.approved_placement` | 开启方块时必须为 `true`，表示该 site 接受这个对受试者可见的方块，包括它遮住的影片部分（如全屏影片的一角）。否则运行在配置检查时停止。 |

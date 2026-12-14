@@ -358,7 +358,8 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
             end
             starts=events([events.event_type]=="pre_fixation_onset");
             tc.verifyEqual(starts(2).onset_getsecs,ends(1).onset_getsecs+.02,'AbsTol',job.IFI+1e-9);
-            % Blanks need no answer: no feedback dot, no feedback event.
+            % Blanks need no answer: no arrows, no feedback dot, no feedback event.
+            tc.verifyEqual(TestFixedFixationRuntime.sim('state').polys,0);
             tc.verifyEqual(TestFixedFixationRuntime.sim('state').ovals,0);
             tc.verifyFalse(any([events.event_type]=="no_response_feedback"));
         end
@@ -433,6 +434,13 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
             end
             tc.verifyNumElements(events([events.event_type]=="no_response_feedback"),2);
             tc.verifyGreaterThan(TestFixedFixationRuntime.sim('state').ovals,0);
+            % The response arrows (two triangles) on every response-phase
+            % frame, from the offset Flip on; none in other phases.
+            rows=job.Log.flipRecords();
+            responseFrames=sum([rows.phase]=="response");
+            polys=TestFixedFixationRuntime.sim('state').polys;
+            tc.verifyGreaterThanOrEqual(polys,2*responseFrames);
+            tc.verifyLessThanOrEqual(polys,2*(responseFrames+2));   % a drawn, unsubmitted frame
 
             TestFixedFixationRuntime.sim('reset');
             TestFixedFixationRuntime.sim('set','pressKey',"leftarrow");
@@ -543,7 +551,7 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
                         'stallOnDraw',0,'stallSeconds',0,'stallEachDraw',0,'quitAt',Inf, ...
                         'imagingMode',0,'waitOvershoot',0,'macBackend',false,'spaceSent',false, ...
                         'quitWhenReserved',false,'blend',{{'GL_ONE','GL_ZERO'}}, ...
-                        'pressKey',"",'pressAt',Inf,'ovals',0);
+                        'pressKey',"",'pressAt',Inf,'ovals',0,'polys',0);
                 case "state"
                     varargout={state};
                 case "set"
@@ -583,6 +591,8 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
                             state.time=state.time+state.stallEachDraw;
                         case "filloval"
                             state.ovals=state.ovals+1;
+                        case "fillpoly"
+                            state.polys=state.polys+1;
                         case {"drawline","drawingfinished","textsize","drawtexture"}
                         case "maketexture"
                             varargout={20};

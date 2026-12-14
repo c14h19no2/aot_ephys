@@ -1,5 +1,19 @@
 # Changes
 
+## 2026-12-14 — Response arrows
+
+- During a video's response phase (from its offset Flip to the
+  post-fixation) a small black filled triangle on each side of the
+  fixation, pointing left and right, reminds the participant to answer
+  (black like the fixation's dot, a smaller luminance change than white on
+  the gray background, and distinct from the white diagonal lines).
+  Blanks show none. New settings `stimulus.fixation.response_arrow_size_deg`
+  (0.2, length and base width), `response_arrow_offset_deg` (0.4, centre to
+  centre) and `response_arrow_rgb255`; each arrow must stay outside the
+  fixation's surround. On the Windows test laptop at 60 cm they are about
+  13 px, centred 26 px from the fixation. Timing is unchanged: the arrows
+  are drawn on the response-phase fixation frames.
+
 ## 2026-12-14 — Answers only after the video; an answer ends the response phase
 
 - Protocol change: the answer window is now the response phase only, from
