@@ -335,10 +335,11 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
             tc.verifyError(@() ephys.validateConfig(c),'ephys:SteadyFlipConfig');
         end
     end
-    methods (Access=private)
+    methods (Test)
         function responsePhaseFollowsEachOffsetBeforeThePostFixation(tc)
             % protocol.video_response_s: fixation from the offset Flip, then
             % the post-fixation; the next trial starts one post-fixation later.
+            % A blank's response phase always runs its full length.
             tc.ResponseSeconds=.1;
             job=tc.createJob(.2,true);
             job.run();
@@ -357,25 +358,28 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
             end
             starts=events([events.event_type]=="pre_fixation_onset");
             tc.verifyEqual(starts(2).onset_getsecs,ends(1).onset_getsecs+.02,'AbsTol',job.IFI+1e-9);
+            % Blanks need no answer: no feedback dot, no feedback event.
+            tc.verifyEqual(TestFixedFixationRuntime.sim('state').ovals,0);
+            tc.verifyFalse(any([events.event_type]=="no_response_feedback"));
         end
-        function judgmentKeyIsLoggedAsAVideoJudgment(tc)
-            % The forward key is logged as a video_judgment; scoring happens
-            % after the run (ephys.videoJudgmentPerformance). A press inside a
-            % blank's answer window (onset to the end of the response phase)
-            % also sends a response trigger; one outside any window does not.
+        function onlyResponsePhasePressesAreTriggered(tc)
+            % The answer window is the response phase: a press there sends a
+            % response trigger (in a blank too, unscored), a press during the
+            % blank itself is logged only. A blank's phase is not shortened.
             % The simulated session is deterministic: a first run gives the
             % blank's times for the presses of the next runs.
+            tc.ResponseSeconds=.3;
             job=tc.createJob(.2,true);
             job.run();
             events=job.Log.eventRecords();
             blankOnset=events(find([events.event_type]=="blank_onset",1)).onset_getsecs;
-            preFixation=events(find([events.event_type]=="pre_fixation_onset",1)).onset_getsecs;
+            blankOffset=events(find([events.event_type]=="blank_offset",1)).onset_getsecs;
             for k=1:2
                 TestFixedFixationRuntime.sim('reset');
                 TestFixedFixationRuntime.sim('set','pressKey',"rightarrow");
-                inBlank=k==1;
-                pressAt=preFixation+.05;
-                if inBlank, pressAt=blankOnset+.05; end
+                inResponse=k==1;
+                pressAt=blankOnset+.05;
+                if inResponse, pressAt=blankOffset+.05; end
                 TestFixedFixationRuntime.sim('set','pressAt',pressAt);
                 job=tc.createJob(.2,true);
                 job.run();
@@ -387,30 +391,73 @@ classdef TestFixedFixationRuntime < matlab.unittest.TestCase
                 tc.verifyGreaterThanOrEqual(judgments.input_getsecs,pressAt);
                 markers=job.Triggers.records();
                 response=markers([markers.event_type]=="video_response");
-                if inBlank
+                if inResponse
                     tc.verifyNumElements(response,1);
                     tc.verifyEqual(response.trigger_key,"video_response_forward");
                     tc.verifyEqual(response.condition,"blank");
                     tc.verifyEqual(response.input_getsecs,judgments.input_getsecs);
                     tc.verifyEqual(judgments.marker_event_id,response.event_id);
                 else
-                    tc.verifyEmpty(response);   % pre-fixation: no window open
+                    tc.verifyEmpty(response);   % during the blank: no window yet
                     tc.verifyEqual(judgments.marker_event_id,"");
                 end
-                % Blanks need no answer: no feedback dot, no feedback event.
+                ends=events([events.event_type]=="response_end");
+                tc.verifyEqual(ends(1).onset_getsecs,blankOffset+.3,'AbsTol',job.IFI+1e-9);
                 tc.verifyEqual(TestFixedFixationRuntime.sim('state').ovals,0);
                 tc.verifyFalse(any([events.event_type]=="no_response_feedback"));
             end
             % Any other key stays an ordinary key press.
             TestFixedFixationRuntime.sim('reset');
             TestFixedFixationRuntime.sim('set','pressKey',"x");
-            TestFixedFixationRuntime.sim('set','pressAt',blankOnset+.05);
+            TestFixedFixationRuntime.sim('set','pressAt',blankOffset+.05);
             job=tc.createJob(.2,true);
             job.run();
             events=job.Log.eventRecords();
             tc.verifyEmpty(events([events.event_type]=="video_judgment"));
             tc.verifyTrue(any([events.event_type]=="key_press" & [events.response]=="x"));
         end
+        function answerEndsAScoredResponsePhase(tc)
+            % A video's window (the probe scores the blanks as videos): its
+            % answer ends the response phase at the next refreshes and the
+            % post-fixation follows without a dot; a window without one
+            % times out and shows the no-answer dot.
+            tc.ResponseSeconds=.3;
+            job=tc.createJob(.2,true);
+            job.ScoreBlanks=true;
+            job.run();
+            events=job.Log.eventRecords();
+            offsets=events([events.event_type]=="blank_offset");
+            ends=events([events.event_type]=="response_end");
+            for k=1:2   % no answer: both time out
+                tc.verifyEqual(ends(k).onset_getsecs,offsets(k).onset_getsecs+.3,'AbsTol',job.IFI+1e-9);
+            end
+            tc.verifyNumElements(events([events.event_type]=="no_response_feedback"),2);
+            tc.verifyGreaterThan(TestFixedFixationRuntime.sim('state').ovals,0);
+
+            TestFixedFixationRuntime.sim('reset');
+            TestFixedFixationRuntime.sim('set','pressKey',"leftarrow");
+            pressAt=offsets(1).onset_getsecs+.05;
+            TestFixedFixationRuntime.sim('set','pressAt',pressAt);
+            job=tc.createJob(.2,true);
+            job.ScoreBlanks=true;
+            job.run();
+            events=job.Log.eventRecords();
+            ends=events([events.event_type]=="response_end");
+            % Trial 1 ends within a few refreshes of its answer.
+            tc.verifyGreaterThan(ends(1).onset_getsecs,pressAt);
+            tc.verifyLessThanOrEqual(ends(1).onset_getsecs,pressAt+3*job.IFI+1e-9);
+            tc.verifyEqual(ends(1).detail,"Answered: the response phase ended at the answer");
+            starts=events([events.event_type]=="pre_fixation_onset");
+            tc.verifyEqual(starts(2).onset_getsecs,ends(1).onset_getsecs+.02,'AbsTol',job.IFI+1e-9);
+            % Only trial 2 (no answer) gets the no-answer dot.
+            feedback=events([events.event_type]=="no_response_feedback");
+            tc.verifyNumElements(feedback,1);
+            tc.verifyEqual(feedback.trial_nr,2);
+            markers=job.Triggers.records();
+            tc.verifyNumElements(markers([markers.event_type]=="video_response"),1);
+        end
+    end
+    methods (Access=private)
         function writeStub(tc,name,lines)
             fid=fopen(fullfile(tc.Folder,char(name+".m")),'w');
             guard=onCleanup(@() fclose(fid)); %#ok<NASGU>

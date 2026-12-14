@@ -46,7 +46,8 @@ Edit `config/site.local.yml` for this computer:
 
 The common experiment timing stays in `config/experiment.yml`. The current
 initial/final baselines are 5 s each; each video/blank has 1.0 s pre-fixation,
-2.5 s stimulus, 1.5 s response phase and 0.2 s post-fixation. Read the YAML for the current values.
+2.5 s stimulus, a response phase of up to 2.0 s (it ends at a video's answer)
+and 0.2 s post-fixation. Read the YAML for the current values.
 
 ## Prepare media once
 
@@ -184,25 +185,27 @@ judgments, for example:
 ==============================================================================
  VIDEO JUDGMENT PERFORMANCE
 ==============================================================================
-Keys: RightArrow = forward, LeftArrow = backward. Answer window: 4.0 s from video onset (video + response phase).
-Videos: 72 shown, 71 answered, 1 not answered; median RT 1.84 s from video onset.
+Keys: RightArrow = forward, LeftArrow = backward. Answer window: up to 2.0 s after each video (response phase).
+Videos: 72 shown, 71 answered, 1 not answered; median RT 0.64 s from video offset.
 Accuracy 87.3% (62/71 answered); 86.1% counting unanswered videos as wrong.
 Forward 88.9% (32 of 36 shown), backward 85.7% (30 of 36 shown).
 ==============================================================================
 ```
 
-Each video is followed by a 1.5 s response phase of fixation
+Answers count only after the video. Each video is followed by a response
+phase of fixation, the answer window, of up to 2.0 s
 (`protocol.video_response_s`), then the 0.2 s post-fixation. The first
-judgment key from the video's onset to the end of its response phase is that
-video's answer. Every press in that window sends a response trigger, and so
-does every press in a blank's window (onset to the end of its response
-phase): blanks need no answer, but their presses are recorded and
-triggered, not scored. Later presses in a window, and presses in blanks,
-are counted but not scored; presses outside any window are logged only, with
-no trigger. When a
-video's window ends without an answer, a red dot covers the fixation's
-centre during the post-fixation (`stimulus.fixation.no_response_dot_*`;
-event `no_response_feedback`). The summary is saved in the manifest as
+judgment key in the response phase is that video's answer: the response
+phase ends at the next refresh and the post-fixation follows at once, with
+no feedback, so trials are shorter when answers are fast. Every press in
+the window sends a response trigger, and so does every press in a blank's
+response phase: blanks need no answer, so theirs always lasts the full
+2.0 s and their presses are recorded and triggered, not scored. Presses
+during the video are logged only, with no trigger, and counted as early;
+later presses in a window and presses in blanks are counted but not scored.
+When a video's response phase times out without an answer, a red dot covers
+the fixation's centre during the post-fixation
+(`stimulus.fixation.no_response_dot_*`; event `no_response_feedback`). The summary is saved in the manifest as
 `video_judgment`, and one row per trial (blanks unscored) in
 `*_judgments.tsv`.
 

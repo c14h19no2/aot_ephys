@@ -2,6 +2,7 @@ function repeatFixation(obj,ctx,phase,onsetFlip,duration)
 %REPEATFIXATION Keep refresh targets on one grid for the whole static phase.
 % Callers may shorten duration to protect an audio reservation window. The
 % original onset and the caller's phase boundary are never moved by lateness.
+% A video's response phase also ends once its answer has been read.
     anchor = onsetFlip.stimulus_onset_getsecs;
     phaseEnd = anchor+duration;
     flipNumber = 1;
@@ -20,6 +21,9 @@ function repeatFixation(obj,ctx,phase,onsetFlip,duration)
     while true
         obj.checkQuit(ctx,phase);
         obj.Triggers.poll();
+        if phase == "response" && obj.WindowScored && obj.WindowAnswered
+            return;
+        end
         if isempty(ephys.nextFixationRefresh(anchor,phaseEnd,obj.IFI,previousIndex,GetSecs))
             return;
         end

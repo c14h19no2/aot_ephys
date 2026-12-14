@@ -37,6 +37,7 @@ classdef Session < handle
         ResponseTriggers = false % send a trigger for each video judgment key press
         JudgmentWindow = [NaN NaN] % [open close] GetSecs of the current answer window
         WindowAnswered = false % a judgment key was pressed inside the open window
+        WindowScored = false % the open window is a video's: its answer ends the response phase
         NoResponseFeedback = false % draw the no-answer dot on fixation frames now
         BlankStandIn = "" % Movie played hidden in blanks and before trial 1 (ephys.blankStandIn).
         HiddenPlayer = [] % That movie while it plays hidden on fixation frames (initial fixation).
@@ -477,12 +478,12 @@ classdef Session < handle
             end
         end
 
-        function decideNoResponseFeedback(obj,ctx,phase,isBlank)
+        function decideNoResponseFeedback(obj,ctx,phase,~)
             % Just before the post-fixation's first frame is drawn: read the
             % presses still queued, then show the no-answer dot after a video
             % whose answer window got no judgment key.
             obj.checkQuit(ctx,phase);
-            obj.NoResponseFeedback = ~isBlank && ~obj.WindowAnswered;
+            obj.NoResponseFeedback = obj.WindowScored && ~obj.WindowAnswered;
         end
 
         function startHiddenMovie(obj,ctx,phase)
@@ -578,6 +579,14 @@ classdef Session < handle
 
     end
 
+    methods (Access = protected)
+        function scored = scoresWindow(~,isBlank)
+            % A video's answer window is scored (its answer ends the response
+            % phase; none gives the no-answer dot); a blank's is not.
+            scored = ~isBlank;
+        end
+    end
+
     methods (Access = private)
         % Timestamped input and abort attribution.
         [key,inputTime] = nextKey(obj)
@@ -607,7 +616,10 @@ classdef Session < handle
                 if strlength(judgment)>0
                     markerId = "";
                     % Only presses inside a video's or blank's answer window
-                    % (onset to the end of the response phase) get a trigger.
+                    % (its response phase, from the offset Flip to the
+                    % post-fixation) get a trigger; presses during the video
+                    % or blank itself are logged only. A video's answer ends
+                    % its response phase at the next refresh (repeatFixation).
                     window = obj.JudgmentWindow;
                     inWindow = time >= window(1) && time < window(2);
                     if inWindow, obj.WindowAnswered = true; end

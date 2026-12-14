@@ -5,13 +5,13 @@ rule = repmat('=',1,78);
 fprintf('\n%s\n VIDEO JUDGMENT PERFORMANCE\n%s\n',rule,rule);
 fprintf('Keys: %s = forward, %s = backward.',perf.forward_key,perf.backward_key);
 if isfinite(perf.answer_window_s)
-    fprintf(' Answer window: %.1f s from video onset (video + response phase).',perf.answer_window_s);
+    fprintf(' Answer window: up to %.1f s after each video (response phase).',perf.answer_window_s);
 end
 fprintf('\n');
 fprintf('Videos: %d shown, %d answered, %d not answered',perf.presented, ...
     perf.answered,perf.unanswered);
 if isfinite(perf.median_rt_s)
-    fprintf('; median RT %.2f s from video onset',perf.median_rt_s);
+    fprintf('; median RT %.2f s from video offset',perf.median_rt_s);
 end
 fprintf('.\n');
 switch perf.status
@@ -22,7 +22,7 @@ switch perf.status
             percent(perf.forward_accuracy),count(perf.forward_correct),perf.forward_presented, ...
             percent(perf.backward_accuracy),count(perf.backward_correct),perf.backward_presented);
     case "no_responses"
-        fprintf('No forward/backward key was pressed during the videos; nothing to score.\n');
+        fprintf('No forward/backward key was pressed after the videos; nothing to score.\n');
     case "no_known_condition"
         fprintf('No answered video has a forward/backward file name; nothing to score.\n');
     case "no_videos"
@@ -32,11 +32,13 @@ if perf.unknown_condition > 0
     fprintf('%d video(s) have no forward/backward file name and are not scored.\n', ...
         perf.unknown_condition);
 end
-other = perf.extra_presses+perf.late_presses+perf.blank_presses+perf.presses_before_first_onset;
+early = 0;
+if isfield(perf,'early_presses'), early = perf.early_presses; end
+other = early+perf.extra_presses+perf.late_presses+perf.blank_presses+perf.presses_before_first_onset;
 if other > 0
-    fprintf(['Not scored: %d repeated press(es) within a window, %d after the window, ' ...
-        '%d during blanks, %d before the first trial.\n'],perf.extra_presses, ...
-        perf.late_presses,perf.blank_presses,perf.presses_before_first_onset);
+    fprintf(['Not scored: %d press(es) during a video, %d repeated within a window, ' ...
+        '%d after the window, %d during blanks, %d before the first trial.\n'],early, ...
+        perf.extra_presses,perf.late_presses,perf.blank_presses,perf.presses_before_first_onset);
 end
 if perf.simulated
     fprintf('Responses were simulated (Debug), not from a participant.\n');

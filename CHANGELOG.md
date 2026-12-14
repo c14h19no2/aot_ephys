@@ -1,5 +1,29 @@
 # Changes
 
+## 2026-12-14 — Answers only after the video; an answer ends the response phase
+
+- Protocol change: the answer window is now the response phase only, from
+  the offset Flip of the video (or blank) to the post-fixation. Presses
+  during the video are logged as `video_judgment` events but send no
+  trigger and are not scored (`early_presses`). The instruction now says to
+  press after the movie ends.
+- `protocol.video_response_s` grows from 1.5 to 2.0 s and is now a timeout:
+  a video's first answer ends its response phase at the next refreshes and
+  the post-fixation follows at once, with no feedback (the `response_end`
+  event says "Answered"). A video without an answer after 2 s gets the red
+  no-answer dot in the post-fixation, as before. Trials are therefore
+  3.7-5.7 s long and the run is shorter when answers are fast; onsets and
+  their triggers are unaffected, since the next movie still loads in the
+  1.0 s pre-fixation. Blanks need no answer: their response phase always
+  runs the full 2 s, and their presses are triggered and recorded, not
+  scored.
+- Scoring: `rt_s` is now timed from the video's offset (the window's
+  start); `*_judgments.tsv` gains `window_start_getsecs` and
+  `early_presses`, and the terminal block counts presses during a video.
+- Tests: the runtime tests of the response phase were not running (they
+  sat in a private methods block); they now run, with new ones for the
+  window and for an answer ending the phase.
+
 ## 2026-12-12 — Fixed 60 cm viewing distance
 
 - New `display.viewing_distance_cm: 60`. The movie (and the memory pictures

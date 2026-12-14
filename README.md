@@ -44,13 +44,14 @@ out = run_aot_ephys(1,1,1,'Task','practice');  % 第一次 session 前的练习�
   文件夹不变，不删除任何数据。
 - 按键：Space 开始；Q 中止并保存已记录部分，命令行显示 “Run stopped with Q.”，不报错；记忆任务用 J/K。
 - 视频任务（含练习）：被试判断每段视频正放还是倒放，默认右方向键 = 正放、左方向键 = 倒放（site 中
-  `input.video_forward_key`／`video_backward_key` 可改，指导语自动显示所设按键）。每个视频之后有 1.5 秒反应阶段
-  （注视点，`protocol.video_response_s` 可改）；视频 onset 至反应阶段结束内的第一次按键为该视频的回答，
-  窗口外与 blank 期间的按键不计分。blank trial 不需要作答、不计分，但其回答窗口（blank onset 至反应阶段结束）内的按键仍会记录并发送反应 trigger。
-  视频回答窗口内没有按键时，后注视（0.2 秒）期间注视点中心显示红点作为反馈（大小、颜色见
-  `stimulus.fixation.no_response_dot_*`）。run 结束后命令行显示正确率（含正放／倒放分别的
+  `input.video_forward_key`／`video_backward_key` 可改，指导语自动显示所设按键）。只能在视频结束后作答：
+  每个视频之后的反应阶段（注视点）即回答窗口，最长 2 秒（`protocol.video_response_s` 可改）。其中第一次按键为该视频的
+  回答，反应阶段随即结束（下一次刷新），直接进入后注视，不显示反馈，因此 trial 长度随反应时变化。视频播放期间的按键只记录，
+  不计分、不发送 trigger。2 秒内没有按键（超时）时，后注视（0.2 秒）期间注视点中心显示红点作为反馈（大小、颜色见
+  `stimulus.fixation.no_response_dot_*`）。blank trial 不需要作答：其反应阶段总是完整的 2 秒，其中的按键记录并发送反应
+  trigger，但不计分，也没有红点。run 结束后命令行显示正确率（含正放／倒放分别的
   正确率和中位反应时），保存在 manifest 的 `video_judgment` 和 `*_judgments.tsv`（每个 trial 一行）中。
-- 反应 trigger：视频或 blank 回答窗口内的每次判断按键在程序读到按键时（下一次刷新）发送 trigger：WAV 为 `TrigN16.wav`（正放／倒放共用），
+- 反应 trigger：视频或 blank 反应阶段（回答窗口）内的每次判断按键在程序读到按键时（下一次刷新）发送 trigger：WAV 为 `TrigN16.wav`（正放／倒放共用），
   COM 口（`serial` 或 `both`）为字节：正放 8、倒放 9。WAV 脉冲若会与已预约的 onset 脉冲重叠，则移到其后；
   字节若线上仍有其他编码，则等其归零后再写；onset trigger 不受影响。按键时间与 trigger 时间都保存在 markers 文件中。
   视频 offset 不发送 trigger。

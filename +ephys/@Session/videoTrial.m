@@ -1,8 +1,12 @@
 function videoTrial(obj,trialNr,movieName,preparedContext)
 %VIDEOTRIAL Present pre-fixation, movie/blank, response and post-fixation in order.
-% The forward/backward answer window opens at a video's or blank's onset and
-% closes at the end of the response phase (protocol.video_response_s); presses
-% in it send a response trigger, and only a video's first one is scored.
+% The forward/backward answer window is the response phase: it opens at the
+% video's or blank's offset Flip and lasts up to protocol.video_response_s.
+% Presses in it send a response trigger. A video's first one is its answer
+% and ends the response phase at the next refresh; a video without one times
+% out and gets the no-answer dot in the post-fixation. A blank's response
+% phase always runs its full length and its presses are not scored. Presses
+% during the video or blank are logged only.
     if isempty(preparedContext)
         context = obj.TrialContexts{trialNr};
         obj.prepareVideo(context,movieName);
@@ -108,11 +112,10 @@ function videoTrial(obj,trialNr,movieName,preparedContext)
             string(obj.Player.StartCommandCompletedTime);
         obj.Log.updateLastEvent(playbackEvent);
     end
-    % Presses from the onset until the response phase ends get a response
-    % trigger, in blank trials too (there they are recorded, not scored, and a
-    % blank without one gets no feedback dot).
-    obj.JudgmentWindow = [onsetFlip.stimulus_onset_getsecs Inf];
+    % No answer window during the video or blank: it opens at the offset.
+    obj.JudgmentWindow = [NaN NaN];
     obj.WindowAnswered = false;
+    obj.WindowScored = false;
     if ~isempty(onsetMarker)
         obj.Triggers.associate(onsetMarker.event_id,obj.markerFlip(onsetFlip));
     end
@@ -133,10 +136,6 @@ function videoTrial(obj,trialNr,movieName,preparedContext)
     responseDuration = config.protocol.video_response_s;
     afterPhase = "post_fixation";
     if responseDuration > 0, afterPhase = "response"; end
-    if responseDuration == 0
-        % Without a response phase the window ends at the offset.
-        obj.decideNoResponseFeedback(context,phase,isBlank);
-    end
     offsetFlip = obj.fixationFlip(context,afterPhase,1,plannedVideoOffset,"off");
     if ~isBlank
         event = obj.Log.event(context,"video_offset",afterPhase, ...
@@ -161,17 +160,28 @@ function videoTrial(obj,trialNr,movieName,preparedContext)
             offsetFlip.stimulus_onset_getsecs,offsetFlip);
     end
     postFlip = offsetFlip;
+    plannedEnd = offsetFlip.stimulus_onset_getsecs+responseDuration;
     if responseDuration > 0
+        % The answer window: the response phase, from the offset Flip on.
+        obj.JudgmentWindow = [offsetFlip.stimulus_onset_getsecs Inf];
+        obj.WindowScored = obj.scoresWindow(isBlank);
         obj.repeatFixation(context,"response",offsetFlip,responseDuration);
         obj.decideNoResponseFeedback(context,"response",isBlank);
-        postFlip = obj.fixationFlip(context,"post_fixation",1, ...
-            offsetFlip.stimulus_onset_getsecs+responseDuration,"off");
+        if obj.WindowScored && obj.WindowAnswered
+            % Answered: the post-fixation starts at the next refresh.
+            plannedEnd = NaN;
+        end
+        postFlip = obj.fixationFlip(context,"post_fixation",1,plannedEnd,"off");
+        if ~isfinite(plannedEnd), plannedEnd = postFlip.stimulus_onset_getsecs; end
     end
     % The answer window closes as the post-fixation begins.
     obj.JudgmentWindow(2) = postFlip.stimulus_onset_getsecs;
     event = obj.Log.event(context,"response_end","post_fixation", ...
         postFlip.stimulus_onset_getsecs,postFlip);
-    event.planned_onset_getsecs = offsetFlip.stimulus_onset_getsecs+responseDuration;
+    event.planned_onset_getsecs = plannedEnd;
+    if obj.WindowScored && obj.WindowAnswered
+        event.detail = "Answered: the response phase ended at the answer";
+    end
     obj.Log.updateLastEvent(event);
     if obj.NoResponseFeedback
         event = obj.Log.event(context,"no_response_feedback","post_fixation", ...
@@ -182,6 +192,7 @@ function videoTrial(obj,trialNr,movieName,preparedContext)
     obj.repeatFixation(context,"post_fixation",postFlip, ...
         config.protocol.video_post_fixation_s);
     obj.NoResponseFeedback = false;
+    obj.WindowScored = false;
     obj.NextTrialOnset = postFlip.stimulus_onset_getsecs+config.protocol.video_post_fixation_s;
     % The next independently prepared native occurrence remains open.
 end

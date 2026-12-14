@@ -45,7 +45,7 @@ protocol:
   video_final_fixation_s: 5
   video_pre_fixation_s: 1.0
   video_duration_s: 2.5
-  video_response_s: 1.5
+  video_response_s: 2.0
   video_post_fixation_s: 0.2
 ```
 
@@ -61,11 +61,11 @@ protocol:
 | `protocol.video_final_fixation_s` | 当前 5；正常结束后的注视基线，0 禁用，以公共 YAML 为准。 |
 | `protocol.video_pre_fixation_s` | 1.0；每个视频／blank 项前的注视。 |
 | `protocol.video_duration_s` | 2.5；每个视频／blank 项的时长。 |
-| `protocol.video_response_s` | 1.5；每个视频／blank 结束后的反应阶段（注视点），之后才是后注视。0 表示没有反应阶段。 |
-| `protocol.video_post_fixation_s` | 0.2；反应阶段之后、下一项之前的注视；视频未作答时此阶段显示红色反馈点。 |
+| `protocol.video_response_s` | 2.0；每个视频／blank 结束后的反应阶段（注视点），即回答窗口的最长时间，之后才是后注视。视频的第一次回答使反应阶段在下一次刷新结束（trial 随之变短，不显示反馈）；超时未作答则后注视显示红点。blank 的反应阶段总是完整的长度。0 表示没有反应阶段，也没有回答任务。 |
+| `protocol.video_post_fixation_s` | 0.2；反应阶段之后、下一项之前的注视；视频超时未作答时此阶段显示红色反馈点。 |
 | `input.instruction_continue_key` | `space`；指导语继续键。 |
 | `input.memory_yes_key` / `memory_no_key` | `j` / `k`；见过／没见过。 |
-| `input.video_forward_key` / `video_backward_key` | `RightArrow` / `LeftArrow`（KbName 键名）；视频任务中判断正放／倒放。视频 onset 至反应阶段结束（`video_duration_s` + `video_response_s`）为回答窗口，窗口内的每次按键都发送反应 trigger，第一次为该视频的回答；blank 也有同样的回答窗口，其中的按键记录并发送 trigger，但不计分；窗口外的按键只记录，不发送 trigger。指导语自动显示所设按键。所有按键须互不相同。 |
+| `input.video_forward_key` / `video_backward_key` | `RightArrow` / `LeftArrow`（KbName 键名）；视频任务中判断正放／倒放。回答窗口为反应阶段：自视频 offset 起，最长 `video_response_s`。窗口内的每次按键都发送反应 trigger，第一次为该视频的回答；blank 也有同样的回答窗口，其中的按键记录并发送 trigger，但不计分；视频播放期间及窗口外的按键只记录，不发送 trigger。指导语自动显示所设按键。所有按键须互不相同。 |
 | `input.quit_key` | `q`；中止键。 |
 | `instructions.video` / `instructions.memory` | 对应任务的指导语。 |
 | `instructions.text_height_px` | 指导语字体尺寸。 |
@@ -126,7 +126,7 @@ protocol:
 | `stimulus.fixation.dot_diameter_deg` / `outline_width_deg` | 黑色中心点直径（默认 0.03654°）及可选白色描边宽度（以点的边缘为中心；默认 `0`，不画描边；原说明为 0.00788°）。 |
 | `stimulus.fixation.line_width_deg` | 过中心 45° 和 135° 两条白色贯穿线的宽度（默认 0.00788°），在中心点之前绘制（点在线之上），并做抗锯齿。 |
 | `stimulus.fixation.line_rgb255` / `outline_rgb255` / `dot_rgb255` / `surround_rgb255` | 线、描边、点和底衬的颜色；底衬与背景同为 128 灰。 |
-| `stimulus.fixation.no_response_dot_diameter_deg` / `no_response_dot_rgb255` | 0.09135（底衬直径的一半）/ `[255, 0, 0]`；视频回答窗口内没有正放／倒放按键时，后注视期间覆盖注视点中心的反馈点。blank trial 不显示。 |
+| `stimulus.fixation.no_response_dot_diameter_deg` / `no_response_dot_rgb255` | 0.09135（底衬直径的一半）/ `[255, 0, 0]`；视频反应阶段超时（没有正放／倒放按键）时，后注视期间覆盖注视点中心的反馈点。blank trial 不显示。 |
 | `photodiode.enabled` | 光电二极管方块总开关，默认 `false`。开启后每一帧都在 `rect_px` 处画一个实心方块，位于影片、注视点和文字之上：影片显示期间（首帧 Flip 到移除末帧的 Flip）为 `on_rgb255`，其余时间（加载、指导语、基线、注视、blank、记忆图片、run 开始／结束）为 `off_rgb255`。每次 Flip 在 flips 日志记录 `photodiode_state`，影片 onset／offset 事件记录 `photodiode_transition`。 |
 | `photodiode.approved_placement` | 开启方块时必须为 `true`，表示该 site 接受这个对受试者可见的方块，包括它遮住的影片部分（如全屏影片的一角）。否则运行在配置检查时停止。 |
 | `photodiode.rect_px` | 方块位置 `[left, top, right, bottom]`（窗口像素，整数），必须在窗口内，例如左上角 `[0, 0, 60, 60]`。液晶屏自上而下刷新，顶部方块比底部早将近一帧亮起，请固定一个位置。 |

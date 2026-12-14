@@ -396,7 +396,7 @@ stayed the same, and the first videos after blanks still lit up a refresh
 sooner than the others. That test setting has since been removed.
 
 The remaining difference was movie playback: before other videos a movie
-had played until about 1.1 s earlier (now 2.7 s, with the response phase),
+had played until about 1.1 s earlier (now 1.2-3.2 s, with the response phase),
 before the first video after a blank none for several seconds. So the video task (native playback) plays a movie
 hidden whenever the screen shows a blank: every blank trial loads the run's
 first scheduled movie like a video trial (startup preload and lookahead
@@ -466,10 +466,15 @@ How it relates to the WAV timing:
   expect two amplitude classes.
 
 **Response triggers.** In the video task every forward/backward judgment
-key press inside a video's or blank's answer window (its onset to the end
-of the response phase, `protocol.video_response_s`) sends a trigger with
-every backend; presses outside it are logged only, so no response trigger falls
-in the post-fixation or the next pre-fixation, before the next onset. The
+key press inside a video's or blank's answer window (its response phase,
+from the offset Flip, up to `protocol.video_response_s`) sends a trigger
+with every backend; presses outside it are logged only, so no response
+trigger falls during a video, in the post-fixation or in the next
+pre-fixation, before the next onset. A video's answer ends its response
+phase at the next refresh; the next onset still follows one post-fixation
+and one pre-fixation (in which the next movie loads) later, so the shorter
+trial moves the next onset earlier but does not change how it is timed or
+triggered. The
 trigger is the WAV pulse `TrigN16.wav`
 (`markers.waveforms.video_response`, shared by both directions) and, with
 serial or both, a byte (`video_response_forward` 8,

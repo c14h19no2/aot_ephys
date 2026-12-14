@@ -7,10 +7,13 @@ protocol:
   video_final_fixation_s: 5
   video_pre_fixation_s: 1.0
   video_duration_s: 2.5
-  # Fixation after each video (and blank) in which the forward/backward
-  # answer may still be given: the answer window runs from the video's onset
-  # to the end of this phase. 0 ends the window at the video's offset.
-  video_response_s: 1.5
+  # Response phase: fixation after each video (and blank), the only time a
+  # forward/backward answer counts. It starts at the offset and lasts up to
+  # this long: a video's answer ends it at the next refresh, so the trial is
+  # shorter; without one it times out and the no-answer dot follows. A
+  # blank's response phase always lasts this long. 0 leaves out the response
+  # phase and the answer task.
+  video_response_s: 2.0
   # Also where the no-answer feedback dot shows after a missed video.
   video_post_fixation_s: 0.2
 input:
@@ -19,10 +22,10 @@ input:
   memory_no_key: k
   # Video task: judge each movie as played forward or backward. KbName key
   # names (LeftArrow, RightArrow, f, j, ...); a site file can change them.
-  # Every press in a video's or blank's answer window (its onset to the end
-  # of protocol.video_response_s) sends a response trigger; the first one in
-  # a video's window is its answer. Presses in blanks are recorded, not
-  # scored; presses outside any window are logged only, with no trigger.
+  # Every press in a video's or blank's response phase (the answer window)
+  # sends a response trigger; the first one in a video's window is its
+  # answer. Presses in blanks are recorded, not scored; presses during the
+  # video or outside any window are logged only, with no trigger.
   video_forward_key: RightArrow
   video_backward_key: LeftArrow
   quit_key: q

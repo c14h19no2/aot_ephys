@@ -15,7 +15,7 @@ classdef TestRunFixation < matlab.unittest.TestCase
                 else
                     tc.verifyEqual(c.protocol.video_pre_fixation_s,1);
                     tc.verifyEqual(c.protocol.video_duration_s,2.5);
-                    tc.verifyEqual(c.protocol.video_response_s,1.5);
+                    tc.verifyEqual(c.protocol.video_response_s,2);
                     tc.verifyEqual(c.protocol.video_post_fixation_s,0.2);
                 end
             end
